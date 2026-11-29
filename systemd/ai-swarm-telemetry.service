@@ -1,0 +1,29 @@
+[Unit]
+Description=AI Swarm Telemetry Agent
+After=network-online.target tailscale.service
+Wants=network-online.target tailscale.service
+
+[Service]
+Type=exec
+User=livingroom
+WorkingDirectory=/home/livingroom/JAWBS/ai-swarm-engine
+Environment=PATH=/home/livingroom/JAWBS/ai-swarm-engine/.venv/bin:/usr/bin
+Environment=NODE_ID=%H
+Environment=GPU_COUNT=1
+Environment=TELEMETRY_PORT=9090
+Environment=TELEMETRY_HOST=0.0.0.0
+ExecStart=/home/livingroom/JAWBS/ai-swarm-engine/.venv/bin/python -m telemetry_agent
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ai-swarm-telemetry
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=AI Swarm Router
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/livingroom/JAWBS/ai-swarm-engine
+Environment=PATH=/home/livingroom/JAWBS/ai-swarm-engine/.venv/bin:/usr/bin
+ExecStart=/home/livingroom/JAWBS/ai-swarm-engine/.venv/bin/python -m uvicorn router:app --host 127.0.0.1 --port 1235 --log-level info
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

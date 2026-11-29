@@ -1,0 +1,28 @@
+[Unit]
+Description=AI Swarm MCP Server (%i)
+After=network-online.target tailscale.service
+Wants=network-online.target tailscale.service
+
+[Service]
+Type=exec
+User=livingroom
+WorkingDirectory=/home/livingroom/JAWBS/ai-swarm-engine
+Environment=PATH=/home/livingroom/JAWBS/ai-swarm-engine/.venv/bin:/usr/bin
+Environment=NODE_ID=%i
+Environment=ALLOWED_TOOLS=read_file,write_file,list_dir,git_status,git_diff,git_log,execute_bash,sqlite_query
+ExecStart=/home/livingroom/JAWBS/ai-swarm-engine/.venv/bin/python -m mcp_server
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ai-swarm-mcp-%i
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/livingroom/JAWBS/ai-swarm-engine/data
+
+[Install]
+WantedBy=multi-user.target

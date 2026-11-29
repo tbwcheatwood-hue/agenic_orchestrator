@@ -1,0 +1,59 @@
+controller:
+  bind: "127.0.0.1:1235"
+  log_level: "INFO"
+
+nodes:
+  - id: "worker1"
+    name: "Dual-RTX-3050-Node"
+    tailscale_ip: "127.0.0.1"
+    lm_link_port: 1234
+    mcp_port: 8080
+    gpus:
+      - id: "gpu0"
+        name: "RTX 3050"
+        vram_gb: 6
+        device_index: 0
+      - id: "gpu1"
+        name: "RTX 3050"
+        vram_gb: 6
+        device_index: 1
+    models:
+      - "liquid/lfm2.5-1.2b"
+      - "nemotron-mini-4b-instruct"
+      - "parable-granite-4.1-3b-claude-fable-5"
+      - "xlam-2-3b-fc-r"
+      - "autonomous-loop-studio"
+    labels: ["coding", "general"]
+
+router:
+  prewarm_enabled: true
+  prewarm_tokens: 1
+  health_check_interval_sec: 10
+  request_timeout_sec: 120
+  max_retries: 3
+  retry_backoff_base: 1.5
+  thermal_throttle_celsius: 80
+  vram_safety_margin_gb: 1.0
+
+failover:
+  enabled: true
+  fallback_models:
+    - "liquid/lfm2.5-1.2b"
+  oom_retry_smaller_quant: true
+
+telemetry:
+  port: 9090
+  bind: "127.0.0.1"
+  collection_interval_sec: 5
+
+shared_state:
+  type: "sqlite"
+  path: "./data/swarm_state.db"
+
+circuit_breakers:
+  max_tokens_per_agent: 8192
+  max_turns_per_agent: 20
+  repetition_ngram: 4
+  repetition_threshold: 0.15
+  tdp_limit_watts: 70
+  temp_limit_celsius: 83

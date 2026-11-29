@@ -1,0 +1,72 @@
+controller:
+  bind: "127.0.0.1:1234"
+  log_level: "INFO"
+
+nodes:
+  - id: "worker1"
+    name: "RTX-3090-Node"
+    tailscale_ip: "100.x.y.10"
+    lm_link_port: 1234
+    mcp_port: 8080
+    gpus:
+      - id: "gpu0"
+        name: "RTX 3090"
+        vram_gb: 24
+        device_index: 0
+    models:
+      - "qwen2.5-7b-instruct-q4_k_m"
+      - "llama3.1-8b-instruct-q4_k_m"
+      - "deepseek-coder-6.7b-q4_k_m"
+    labels: ["coding", "general"]
+
+  - id: "worker2"
+    name: "Dual-4080-Node"
+    tailscale_ip: "100.x.y.11"
+    lm_link_port: 1234
+    mcp_port: 8080
+    gpus:
+      - id: "gpu0"
+        name: "RTX 4080"
+        vram_gb: 16
+        device_index: 0
+      - id: "gpu1"
+        name: "RTX 4080"
+        vram_gb: 16
+        device_index: 1
+    models:
+      - "mixtral-8x7b-instruct-q4_k_m"
+      - "llama3.1-70b-instruct-q4_k_m"
+    labels: ["large-context", "reasoning"]
+
+router:
+  prewarm_enabled: true
+  prewarm_tokens: 1
+  health_check_interval_sec: 10
+  request_timeout_sec: 120
+  max_retries: 3
+  retry_backoff_base: 1.5
+  thermal_throttle_celsius: 80
+  vram_safety_margin_gb: 1.0
+
+failover:
+  enabled: true
+  fallback_models:
+    - "phi3-mini-4k-instruct-q4_k_m"
+  oom_retry_smaller_quant: true
+
+telemetry:
+  port: 9090
+  bind: "0.0.0.0"
+  collection_interval_sec: 5
+
+shared_state:
+  type: "sqlite"
+  path: "./data/swarm_state.db"
+
+circuit_breakers:
+  max_tokens_per_agent: 8192
+  max_turns_per_agent: 20
+  repetition_ngram: 4
+  repetition_threshold: 0.15
+  tdp_limit_watts: 350
+  temp_limit_celsius: 83

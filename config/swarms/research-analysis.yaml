@@ -1,0 +1,89 @@
+name: "research-analysis"
+description: "Parallel research agents with synthesis"
+type: "dag"
+nodes:
+  - id: "researcher_1"
+    agent: "researcher"
+    model: "liquid/lfm2.5-1.2b"
+    node_preference: "worker1"
+    prompt_template: |
+      Research this topic from a technical perspective:
+
+      {{user_prompt}}
+
+      Focus on:
+      - Current state of the art
+      - Key algorithms/approaches
+      - Benchmarks and metrics
+      - Open challenges
+    output_key: "research_technical"
+    temperature: 0.5
+    max_tokens: 3072
+    tools: ["execute_bash"]
+
+  - id: "researcher_2"
+    agent: "researcher"
+    model: "liquid/lfm2.5-1.2b"
+    node_preference: "worker1"
+    prompt_template: |
+      Research this topic from a practical/engineering perspective:
+
+      {{user_prompt}}
+
+      Focus on:
+      - Production implementations
+      - Library/tool ecosystem
+      - Deployment considerations
+      - Cost/performance tradeoffs
+    output_key: "research_practical"
+    temperature: 0.5
+    max_tokens: 3072
+    tools: ["execute_bash"]
+
+  - id: "researcher_3"
+    agent: "researcher"
+    model: "liquid/lfm2.5-1.2b"
+    node_preference: "worker1"
+    prompt_template: |
+      Research this topic from a theoretical/foundational perspective:
+
+      {{user_prompt}}
+
+      Focus on:
+      - Mathematical foundations
+      - Theoretical limits
+      - Related work citations
+      - Future research directions
+    output_key: "research_theoretical"
+    temperature: 0.5
+    max_tokens: 3072
+
+  - id: "synthesizer"
+    agent: "synthesizer"
+    model: "liquid/lfm2.5-1.2b"
+    depends_on: ["researcher_1", "researcher_2", "researcher_3"]
+    prompt_template: |
+      Synthesize a comprehensive research report from three perspectives:
+
+      Technical Perspective:
+      {{research_technical}}
+
+      Practical Perspective:
+      {{research_practical}}
+
+      Theoretical Perspective:
+      {{research_theoretical}}
+
+      Create a unified report with:
+      1. Executive Summary
+      2. Technical Landscape
+      3. Practical Implementation Guide
+      4. Theoretical Foundations
+      5. Recommendations & Next Steps
+      6. Key References
+    output_key: "final_report"
+    temperature: 0.4
+    max_tokens: 4096
+
+entry_point: "researcher_1"
+output: "synthesizer.final_report"

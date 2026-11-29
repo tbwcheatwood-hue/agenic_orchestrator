@@ -1,0 +1,87 @@
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0d1117"/>
+      <stop offset="100%" style="stop-color:#161b22"/>
+    </linearGradient>
+    <linearGradient id="nodeGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#58a6ff"/>
+      <stop offset="100%" style="stop-color:#1f6feb"/>
+    </linearGradient>
+    <linearGradient id="nodeGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#3fb950"/>
+      <stop offset="100%" style="stop-color:#2ea043"/>
+    </linearGradient>
+    <linearGradient id="nodeGrad3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#d29922"/>
+      <stop offset="100%" style="stop-color:#9e6a03"/>
+    </linearGradient>
+    <linearGradient id="linkGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#58a6ff"/>
+      <stop offset="50%" style="stop-color:#a371f7"/>
+      <stop offset="100%" style="stop-color:#d29922"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="256" height="256" rx="32" fill="url(#bgGrad)"/>
+  
+  <!-- Mesh connections -->
+  <g stroke="url(#linkGrad)" stroke-width="2" fill="none" opacity="0.6">
+    <path d="M 96 96 Q 128 128 160 96" stroke-dasharray="8,4"/>
+    <path d="M 96 96 Q 128 64 160 96" stroke-dasharray="8,4"/>
+    <path d="M 128 96 L 128 160"/>
+  </g>
+  
+  <!-- Central node (controller) -->
+  <circle cx="128" cy="96" r="24" fill="url(#nodeGrad1)" filter="url(#glow)">
+    <animate attributeName="r" values="24;26;24" dur="2s" repeatCount="indefinite"/>
+  </circle>
+  <text x="128" y="102" text-anchor="middle" fill="white" font-size="16" font-weight="bold" font-family="monospace">⚡</text>
+  
+  <!-- Worker nodes -->
+  <circle cx="64" cy="160" r="18" fill="url(#nodeGrad2)" filter="url(#glow)"/>
+  <text x="64" y="166" text-anchor="middle" fill="white" font-size="12" font-weight="bold" font-family="monospace">GPU</text>
+  
+  <circle cx="192" cy="160" r="18" fill="url(#nodeGrad3)" filter="url(#glow)"/>
+  <text x="192" y="166" text-anchor="middle" fill="white" font-size="12" font-weight="bold" font-family="monospace">GPU</text>
+  
+  <!-- Pulsing rings on central node -->
+  <g stroke="url(#nodeGrad1)" stroke-width="1.5" fill="none" opacity="0.5">
+    <circle cx="128" cy="96" r="30">
+      <animate attributeName="r" values="30;40;50" dur="3s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.5;0;0" dur="3s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="128" cy="96" r="30">
+      <animate attributeName="r" values="30;40;50" dur="3s" repeatCount="indefinite" begin="1s"/>
+      <animate attributeName="opacity" values="0.5;0;0" dur="3s" repeatCount="indefinite" begin="1s"/>
+    </circle>
+    <circle cx="128" cy="96" r="30">
+      <animate attributeName="r" values="30;40;50" dur="3s" repeatCount="indefinite" begin="2s"/>
+      <animate attributeName="opacity" values="0.5;0;0" dur="3s" repeatCount="indefinite" begin="2s"/>
+    </circle>
+  </g>
+  
+  <!-- Data flow particles -->
+  <g fill="url(#linkGrad)">
+    <circle cx="80" cy="112" r="3" opacity="0.8">
+      <animateMotion path="M 80 112 Q 104 104 128 96" dur="2s" repeatCount="indefinite" rotate="auto"/>
+    </circle>
+    <circle cx="176" cy="112" r="3" opacity="0.8">
+      <animateMotion path="M 176 112 Q 152 104 128 96" dur="2s" repeatCount="indefinite" rotate="auto"/>
+    </circle>
+    <circle cx="128" cy="112" r="3" opacity="0.8">
+      <animateMotion path="M 128 112 L 128 144" dur="1.5s" repeatCount="indefinite" rotate="auto"/>
+    </circle>
+  </g>
+  
+  <!-- Title -->
+  <text x="128" y="230" text-anchor="middle" fill="#8b949e" font-size="11" font-family="monospace" font-weight="500">AI SWARM ENGINE</text>
+</svg>

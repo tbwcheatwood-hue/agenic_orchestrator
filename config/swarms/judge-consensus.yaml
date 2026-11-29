@@ -1,0 +1,66 @@
+name: "judge-consensus"
+description: "Parallel multi-model consensus with synthesizer"
+type: "judge"
+judge:
+  judges:
+    - id: "judge_correctness"
+      agent: "correctness_judge"
+      model: "liquid/lfm2.5-1.2b"
+      node_preference: "worker1"
+      system_prompt: |
+        You are a senior software engineer evaluating code correctness.
+        Be concise and specific. Focus on:
+        - Logic errors and edge cases
+        - Type safety and null handling
+        - Boundary conditions
+        - Return value correctness
+
+    - id: "judge_security"
+      agent: "security_judge"
+      model: "liquid/lfm2.5-1.2b"
+      node_preference: "worker1"
+      system_prompt: |
+        You are a security researcher evaluating code for vulnerabilities.
+        Be thorough. Focus on:
+        - Injection vulnerabilities
+        - Authentication/authorization bypasses
+        - Information disclosure
+        - Insecure defaults
+
+    - id: "judge_architecture"
+      agent: "architecture_judge"
+      model: "liquid/lfm2.5-1.2b"
+      node_preference: "worker1"
+      system_prompt: |
+        You are a software architect evaluating design quality.
+        Focus on:
+        - Separation of concerns
+        - Extensibility and maintainability
+        - Performance characteristics
+        - Technology choices
+
+  synthesizer:
+    id: "synthesizer"
+    agent: "lead_architect"
+    model: "liquid/lfm2.5-1.2b"
+    system_prompt: |
+      You are a lead architect synthesizing three expert reviews.
+      Merge the reviews into a single actionable report.
+      Resolve conflicts by prioritizing: correctness > security > architecture.
+      Structure:
+      1. Executive Summary
+      2. Critical Findings (must fix)
+      3. Important Findings (should fix)
+      4. Architectural Recommendations
+      5. Consensus Verdict
+
+  consensus:
+    min_agreement: 2
+    divergence_action: "escalate"
+
+  prompt_template: |
+    Evaluate this code/task:
+
+    {{user_prompt}}
+
+    Provide your expert assessment in your domain.

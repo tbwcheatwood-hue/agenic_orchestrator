@@ -1,0 +1,28 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=AI Swarm Engine
+Comment=Private Mesh Inference Fabric - Multi-node AI Swarm Orchestrator
+Exec=/home/livingroom/.local/bin/ai-swarm-engine
+Icon=/home/livingroom/JAWBS/ai-swarm-engine/icon.svg
+Terminal=false
+Categories=Development;Science;ArtificialIntelligence;
+Keywords=AI;LLM;Swarm;Inference;Mesh;
+StartupNotify=true
+Actions=Router;Swarm;Monitor;WebDashboard;
+
+[Desktop Action Router]
+Name=Start Router Only
+Exec=/home/livingroom/JAWBS/ai-swarm-engine/launch-swarm.sh router
+
+[Desktop Action Swarm]
+Name=Run Swarm REPL
+Exec=/home/livingroom/JAWBS/ai-swarm-engine/launch-swarm.sh swarm
+
+[Desktop Action Monitor]
+Name=Open TUI Monitor
+Exec=/home/livingroom/JAWBS/ai-swarm-engine/launch-swarm.sh monitor
+
+[Desktop Action WebDashboard]
+Name=Open Web Dashboard
+Exec=/home/livingroom/JAWBS/ai-swarm-engine/launch-swarm.sh web

@@ -1,0 +1,65 @@
+#!/usr/sbin/nft -f
+
+# AI Swarm Engine - Air-Gap Firewall Rules
+# Blocks all non-tailnet traffic, allows only localhost + Tailscale interfaces
+
+flush ruleset
+
+table inet ai_swarm {
+  # Input chain - protect the node
+  chain input {
+    type filter hook input priority 0; policy drop;
+
+    # Allow localhost
+    iifname "lo" accept
+
+    # Allow Tailscale interface
+    iifname "tailscale0" accept
+
+    # Allow established/related connections
+    ct state established,related accept
+
+    # Allow Tailscale control plane (UDP 41640)
+    udp dport 41640 accept
+
+    # Allow ICMP (ping) on tailnet only
+    ip protocol icmp iifname "tailscale0" accept
+    ip6 protocol icmpv6 iifname "tailscale0" accept
+
+    # Log blocked packets
+    log prefix "AI_SWARM_BLOCK_IN: " flags all
+  }
+
+  # Forward chain - prevent routing through this node
+  chain forward {
+    type filter hook forward priority 0; policy drop;
+    log prefix "AI_SWARM_BLOCK_FWD: " flags all
+  }
+
+  # Output chain - restrict outbound
+  chain output {
+    type filter hook output priority 0; policy drop;
+
+    # Allow localhost
+    oifname "lo" accept
+
+    # Allow Tailscale interface
+    oifname "tailscale0" accept
+
+    # Allow established/related
+    ct state established,related accept
+
+    # Allow Tailscale control plane
+    udp dport 41640 accept
+
+    # Allow DNS on tailnet (if using tailnet DNS)
+    udp dport 53 oifname "tailscale0" accept
+    tcp dport 53 oifname "tailscale0" accept
+
+    # Log blocked outbound
+    log prefix "AI_SWARM_BLOCK_OUT: " flags all
+  }
+}
+
+# Apply with: sudo nft -f /etc/nftables/ai-swarm.nft
+# Make persistent: sudo systemctl enable --now nftables

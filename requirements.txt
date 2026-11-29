@@ -1,0 +1,42 @@
+# Core dependencies
+pyyaml>=6.0
+pydantic>=2.7
+pydantic-settings>=2.3
+
+# Async HTTP + OpenAI client
+httpx>=0.27
+openai>=1.35
+asyncio-throttle>=1.0
+
+# GPU monitoring
+nvidia-ml-py3>=7.352.0  # NVML bindings for nvidia-smi
+# For AMD: pip install rocm-smi (system package) or use subprocess
+
+# Shared state
+aiosqlite>=0.19
+redis>=5.0  # optional
+
+# Terminal UI
+rich>=13.7
+textual>=0.52  # optional for advanced TUI
+
+# Web dashboard (optional)
+fastapi>=0.111
+uvicorn>=0.30
+websockets>=12.0
+
+# MCP protocol
+mcp>=1.0  # Model Context Protocol SDK when available
+# For now: custom implementation
+
+# Utilities
+python-dotenv>=1.0
+structlog>=24.1
+tenacity>=8.2
+psutil>=5.9
+asyncssh>=2.14  # for remote GPU metrics via SSH
+
+# Testing
+pytest>=8.2
+pytest-asyncio>=0.23
+pytest-cov>=5.0

@@ -1,0 +1,92 @@
+name: "code-review-pipeline"
+description: "Sequential code analysis -> security -> performance -> summary"
+type: "dag"
+nodes:
+  - id: "analyzer"
+    agent: "code_analyzer"
+    model: "liquid/lfm2.5-1.2b"
+    prompt_template: |
+      Analyze this code for correctness, style, and maintainability:
+
+      {{input}}
+
+      Provide a structured analysis covering:
+      1. Correctness issues
+      2. Code style violations
+      3. Maintainability concerns
+      4. Suggested improvements
+    output_key: "analysis"
+    temperature: 0.3
+    max_tokens: 2048
+
+  - id: "security"
+    agent: "security_auditor"
+    model: "liquid/lfm2.5-1.2b"
+    depends_on: ["analyzer"]
+    prompt_template: |
+      Perform a security audit based on the analysis:
+
+      {{analysis}}
+
+      Original code:
+      {{input}}
+
+      Focus on:
+      - Injection vulnerabilities (SQL, command, path)
+      - Authentication/authorization flaws
+      - Data exposure risks
+      - Cryptographic issues
+      - Dependency vulnerabilities
+    output_key: "security"
+    temperature: 0.2
+    max_tokens: 2048
+
+  - id: "performance"
+    agent: "performance_engineer"
+    model: "liquid/lfm2.5-1.2b"
+    depends_on: ["analyzer"]
+    prompt_template: |
+      Review performance characteristics based on the analysis:
+
+      {{analysis}}
+
+      Original code:
+      {{input}}
+
+      Focus on:
+      - Algorithmic complexity
+      - Memory allocation patterns
+      - I/O efficiency
+      - Concurrency issues
+      - Caching opportunities
+    output_key: "performance"
+    temperature: 0.3
+    max_tokens: 2048
+
+  - id: "synthesizer"
+    agent: "lead_reviewer"
+    model: "liquid/lfm2.5-1.2b"
+    depends_on: ["security", "performance"]
+    prompt_template: |
+      Synthesize a final code review report:
+
+      Security Review:
+      {{security}}
+
+      Performance Review:
+      {{performance}}
+
+      Original Analysis:
+      {{analysis}}
+
+      Produce a concise, actionable report with:
+      1. Critical issues (must fix)
+      2. Important improvements (should fix)
+      3. Nice-to-have suggestions
+      4. Overall rating: PASS / CONDITIONAL PASS / FAIL
+    output_key: "final_review"
+    temperature: 0.4
+    max_tokens: 3072
+
+entry_point: "analyzer"
+output: "synthesizer.final_review"
