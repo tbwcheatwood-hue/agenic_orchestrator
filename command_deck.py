@@ -1,0 +1,327 @@
+"""AI Swarm Command Deck - Futuristic Web Dashboard (FastAPI + WebSocket).
+
+Implements the "Tactile Cyber-Industrial" design system:
+- Obsidian canvas (#0B0C0E) with micro-grid
+- Brushed copper-slate panels (#161312) with copper hairline borders
+- Luminous lavender accent for active inference/routing
+- Tactical olive green for nominal telemetry
+- Amber-copper / crimson for alerts
+- JetBrains Mono with tabular numerals
+- Mechanical switch toggles for Air-Gap, JIT Pre-Warm, Judge Mode
+- Asymmetrical Command Deck Grid layout
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, asdict
+from datetime import datetime, UTC
+from typing import Any, Dict, List, Optional, Set
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from config import get_config, NodeConfig, GPUConfig
+from router import Router
+from telemetry import TelemetryAggregator, NodeMetrics, GPUMetrics, get_telemetry
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class RoutingEvent:
+    """Structured routing event for the event feed."""
+    timestamp: float
+    agent_role: str
+    model: str
+    node_id: str
+    gpu_id: str
+    latency_ms: float
+    tokens: int
+    tokens_per_sec: float
+    fallback: bool = False
+    prewarm: bool = False
+    failover: bool = False
+    ref_id: str = ""
+
+
+class CommandDeckDashboard:
+    """Web dashboard with WebSocket real-time updates."""
+
+    def __init__(self, port: int = 8081, html_path: str = "dashboard.html"):
+        self.port = port
+        self.html_path = html_path
+        self.app = FastAPI(title="AI Swarm Command Deck")
+        self.telemetry: Optional[TelemetryAggregator] = None
+        self.router: Optional[Router] = None
+        self._clients: Set[WebSocket] = set()
+        self._running = False
+        self._broadcast_task: Optional[asyncio.Task] = None
+        self._routing_events: List[RoutingEvent] = []
+        self._raw_logs: List[Dict[str, Any]] = []
+        self._max_events = 200
+        self._max_logs = 500
+        self._setup_routes()
+
+    def _setup_routes(self):
+        @self.app.get("/")
+        async def root():
+            return FileResponse(self.html_path)
+
+        @self.app.get("/health")
+        async def health():
+            return {
+                "status": "healthy",
+                "timestamp": datetime.now(UTC).isoformat(),
+                "clients": len(self._clients),
+                "router_connected": self.router is not None,
+            }
+
+        @self.app.websocket("/ws")
+        async def websocket_endpoint(ws: WebSocket):
+            await ws.accept()
+            self._clients.add(ws)
+            logger.info(f"Dashboard client connected. Total: {len(self._clients)}")
+            try:
+                # Send initial state immediately
+                await ws.send_json(self._collect_dashboard_data())
+                while True:
+                    msg = await ws.receive_text()
+                    await self._handle_client_message(ws, msg)
+            except WebSocketDisconnect:
+                pass
+            except Exception as e:
+                logger.error(f"WebSocket error: {e}")
+            finally:
+                self._clients.discard(ws)
+                logger.info(f"Dashboard client disconnected. Total: {len(self._clients)}")
+
+        @self.app.post("/api/control/{key}")
+        async def control_endpoint(key: str, value: bool):
+            """REST endpoint for control toggles (fallback if WS not available)."""
+            await self._apply_control(key, value)
+            return {"ok": True, "key": key, "value": value}
+
+    async def _handle_client_message(self, ws: WebSocket, msg: str):
+        try:
+            data = json.loads(msg)
+            if data.get("type") == "control":
+                await self._apply_control(data["key"], data["value"])
+        except json.JSONDecodeError:
+            pass
+
+    async def _apply_control(self, key: str, value: bool):
+        """Apply control toggle to router/config."""
+        logger.info(f"Control toggle: {key} = {value}")
+        if self.router:
+            if key == "prewarm":
+                self.router.config.router.prewarm_enabled = value
+            elif key == "judge":
+                # Could enable/disable judge consensus mode
+                pass
+            elif key == "airgap":
+                # Air-gap is enforced at firewall level; this is UI state
+                pass
+        # Broadcast to all clients
+        await self._broadcast_control(key, value)
+
+    async def _broadcast_control(self, key: str, value: bool):
+        msg = json.dumps({"type": "control_update", "key": key, "value": value})
+        for ws in list(self._clients):
+            try:
+                await ws.send_text(msg)
+            except Exception:
+                self._clients.discard(ws)
+
+    def record_routing_event(self, decision, latency_ms: float, tokens: int, agent_role: str = "", ref_id: str = ""):
+        """Record a routing event for the event feed."""
+        tokens_per_sec = tokens / (latency_ms / 1000) if latency_ms > 0 else 0
+        event = RoutingEvent(
+            timestamp=time.time(),
+            agent_role=agent_role or decision.model,
+            model=decision.model,
+            node_id=decision.node_id,
+            gpu_id=decision.gpu_id,
+            latency_ms=latency_ms,
+            tokens=tokens,
+            tokens_per_sec=tokens_per_sec,
+            fallback=decision.fallback,
+            prewarm=getattr(decision, 'prewarm', False),
+            failover=getattr(decision, 'failover', False),
+            ref_id=ref_id,
+        )
+        self._routing_events.append(event)
+        if len(self._routing_events) > self._max_events:
+            self._routing_events.pop(0)
+
+    def add_raw_log(self, level: str, message: str):
+        """Add a raw log entry."""
+        self._raw_logs.append({
+            "timestamp": time.time(),
+            "level": level,
+            "message": message,
+        })
+        if len(self._raw_logs) > self._max_logs:
+            self._raw_logs.pop(0)
+
+    async def start(self, router: Optional[Router] = None):
+        """Start the dashboard server."""
+        self.telemetry = await get_telemetry()
+        self.router = router
+        self._running = True
+
+        # Start broadcast loop
+        self._broadcast_task = asyncio.create_task(self._broadcast_loop())
+
+        import uvicorn
+        config = uvicorn.Config(
+            self,
+            host="0.0.0.0",
+            port=self.port,
+            log_level="warning",
+            loop="asyncio",
+        )
+        server = uvicorn.Server(config)
+        await server.serve()
+
+    async def stop(self):
+        """Stop the dashboard server."""
+        self._running = False
+        if self._broadcast_task:
+            self._broadcast_task.cancel()
+            try:
+                await self._broadcast_task
+            except asyncio.CancelledError:
+                pass
+        for ws in list(self._clients):
+            try:
+                await ws.close()
+            except Exception:
+                pass
+        self._clients.clear()
+
+    async def _broadcast_loop(self):
+        """Periodically broadcast state to all connected clients."""
+        while self._running:
+            await asyncio.sleep(1.5)  # ~40fps feel for gauges, 1.5s for full state
+            if not self._clients:
+                continue
+            data = self._collect_dashboard_data()
+            msg = json.dumps(data)
+            for ws in list(self._clients):
+                try:
+                    await ws.send_text(msg)
+                except Exception:
+                    self._clients.discard(ws)
+
+    def _collect_dashboard_data(self) -> Dict[str, Any]:
+        """Collect all telemetry data for the dashboard."""
+        config = get_config()
+        nodes_data = []
+        gpus_data = []
+        routing_data = []
+
+        for node in config.nodes:
+            metrics = self.telemetry.get_metrics(node.id) if self.telemetry else None
+            nodes_data.append({
+                "id": node.id,
+                "name": node.name,
+                "ip": node.tailscale_ip,
+                "online": metrics.online if metrics else False,
+                "ping_ms": metrics.ping_ms if metrics else 0,
+                "loaded_models": metrics.loaded_models if metrics else [],
+            })
+            if metrics:
+                for gpu in node.gpus:
+                    gm = metrics.gpus.get(gpu.id)
+                    if gm:
+                        total_gb = gm.memory_total_mb / 1024
+                        used_pct = (gm.memory_used_gb / total_gb * 100) if total_gb > 0 else 0
+                        free_pct = 100 - used_pct
+                        gpus_data.append({
+                            "name": gpu.name,
+                            "node": node.name,
+                            "temperature_c": gm.temperature_c,
+                            "power_watts": gm.power_watts,
+                            "memory_used_gb": gm.memory_used_gb,
+                            "memory_total_gb": total_gb,
+                            "memory_free_gb": gm.memory_free_gb,
+                            "memory_used_pct": used_pct,
+                            "memory_free_pct": free_pct,
+                            "utilization_pct": gm.utilization_pct,
+                            "loaded_models": gm.loaded_models,
+                            "mutex_active": getattr(gm, 'mutex_active', False),
+                        })
+
+        if self.router:
+            stats = self.router.get_stats()
+            for model, instances in stats.get("loaded_models", {}).items():
+                for inst in instances:
+                    routing_data.append({
+                        "model": model,
+                        "node": inst["node"],
+                        "gpu": inst["gpu"],
+                        "status": inst["status"],
+                        "requests": inst["requests"],
+                        "tokens": inst["tokens"],
+                        "tokens_per_sec": inst.get("tokens_per_sec", 0),
+                        "free_vram_gb": inst["free_vram_gb"],
+                        "latency_ms": inst.get("latency_ms", 0),
+                        "node_id": inst["node"],
+                        "gpu_id": inst["gpu"],
+                    })
+
+        return {
+            "nodes": nodes_data,
+            "gpus": gpus_data,
+            "routing": routing_data,
+            "events": [asdict(e) for e in self._routing_events[-50:]],
+            "logs": self._raw_logs[-100:],
+        }
+
+    # ASGI callable interface - allows direct uvicorn usage
+    async def __call__(self, scope, receive, send):
+        await self.app(scope, receive, send)
+
+
+# Global dashboard instance for router integration
+_dashboard_instance: Optional[CommandDeckDashboard] = None
+
+
+def get_dashboard() -> Optional[CommandDeckDashboard]:
+    """Get the global dashboard instance."""
+    return _dashboard_instance
+
+
+def set_dashboard(dashboard: CommandDeckDashboard):
+    """Set the global dashboard instance."""
+    global _dashboard_instance
+    _dashboard_instance = dashboard
+
+
+# Module-level app for direct uvicorn import
+# Usage: uvicorn command_deck:app --port 8081
+app = FastAPI(title="AI Swarm Command Deck")
+
+
+async def run_web_dashboard(port: int = 8081, router: Optional[Router] = None):
+    """Run the web dashboard (entry point for CLI)."""
+    dashboard = CommandDeckDashboard(port)
+    set_dashboard(dashboard)
+    
+    # Mount the dashboard's app routes onto the module-level app
+    app.router.routes = dashboard.app.router.routes
+    app.router.routes.extend(dashboard.app.router.routes)
+    
+    await dashboard.start(router)
+
+
+if __name__ == "__main__":
+    import sys
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8081
+    asyncio.run(run_web_dashboard(port))

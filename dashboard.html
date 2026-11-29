@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Swarm Command Deck</title>
+<style>
+:root {
+  --bg-canvas: #0B0C0E;
+  --bg-panel: #161312;
+  --bg-panel-hover: #1D1816;
+  --border-copper: #8C583A;
+  --border-copper-bright: #B87333;
+  --accent-lavender: #B57EDC;
+  --accent-lavender-bright: #C4B5FD;
+  --accent-olive: #78866B;
+  --accent-olive-bright: #8FA37E;
+  --accent-amber: #D97706;
+  --accent-crimson: #DC2626;
+  --text-primary: #E8E4DD;
+  --text-secondary: #A8A094;
+  --text-muted: #6B6358;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Monaco', 'Consolas', monospace;
+  --radius-tight: 4px;
+  --radius-card: 6px;
+  --transition-fast: 120ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-med: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  background-image:
+    linear-gradient(rgba(140,88,58,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(140,88,58,0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* ===== LAYOUT GRID ===== */
+.deck {
+  display: grid;
+  grid-template-rows: 56px 1fr 56px;
+  grid-template-columns: 1fr 340px;
+  grid-template-areas:
+    "header header"
+    "topology hardware"
+    "drawer drawer";
+  height: 100vh;
+  gap: 8px;
+  padding: 8px;
+}
+
+/* ===== TOP TELEMETRY HEADER ===== */
+.header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 16px;
+  background: linear-gradient(180deg, var(--bg-panel) 0%, var(--bg-panel-hover) 100%);
+  border: 1px solid rgba(var(--border-copper), 0.35);
+  border-radius: var(--radius-card);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--border-copper-bright), 0.08),
+    0 2px 8px -2px rgba(0,0,0,0.6);
+  position: relative;
+}
+.header::before {
+  content: "";
+  position: absolute; inset: 0; border-radius: var(--radius-card);
+  border: 1px solid transparent;
+  background: linear-gradient(90deg, transparent, rgba(var(--accent-lavender), 0.06), transparent) border-box;
+  -webkit-mask: linear-gradient(#fff, #fff) padding-box, linear-gradient(#fff, #fff);
+  mask: linear-gradient(#fff, #fff) padding-box, linear-gradient(#fff, #fff);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  pointer-events: none;
+}
+
+.header-left { display: flex; align-items: center; gap: 12px; }
+.header-center { display: flex; align-items: center; gap: 24px; flex: 1; justify-content: center; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 12px;
+  background: rgba(var(--accent-lavender), 0.08);
+  border: 1px solid rgba(var(--accent-lavender), 0.25);
+  border-radius: var(--radius-tight);
+}
+.brand-icon { font-size: 18px; }
+.brand-text { font-weight: 600; letter-spacing: 0.08em; text-transform: lowercase; color: var(--accent-lavender-bright); }
+.brand-text span { color: var(--text-muted); font-weight: 400; }
+
+.cluster-gauge {
+  display: flex; align-items: center; gap: 12px;
+  min-width: 280px; max-width: 360px;
+}
+.gauge-label { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; white-space: nowrap; }
+.gauge-track {
+  flex: 1; height: 8px; background: rgba(0,0,0,0.5);
+  border: 1px solid rgba(var(--border-copper), 0.3);
+  border-radius: 4px; overflow: hidden; position: relative;
+}
+.gauge-fill {
+  height: 100%; display: flex;
+  background: linear-gradient(90deg, var(--accent-olive), var(--accent-lavender));
+  border-radius: 3px; transition: width var(--transition-med);
+  box-shadow: 0 0 12px rgba(var(--accent-lavender), 0.4);
+}
+.gauge-fill.warn { background: linear-gradient(90deg, var(--accent-amber), var(--accent-crimson)); box-shadow: 0 0 12px rgba(var(--accent-amber), 0.4); }
+.gauge-fill.crit { background: linear-gradient(90deg, var(--accent-crimson), #ff4d4d); box-shadow: 0 0 12px rgba(var(--accent-crimson), 0.5); }
+.gauge-value { font-size: 12px; color: var(--text-secondary); min-width: 90px; text-align: right; }
+
+.throughput {
+  display: flex; align-items: center; gap: 10px;
+  min-width: 220px;
+}
+.sparkline { width: 140px; height: 32px; }
+.sparkline svg { width: 100%; height: 100%; }
+.throughput-value { font-size: 14px; font-weight: 600; color: var(--accent-lavender-bright); min-width: 70px; text-align: right; }
+
+/* ===== MECHANICAL SWITCH ===== */
+.mech-switch { position: relative; display: flex; align-items: center; gap: 10px; }
+.mech-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.mech-switch-track {
+  width: 72px; height: 30px;
+  background: linear-gradient(180deg, #0a0a0a, #1a1512);
+  border: 1px solid rgba(var(--border-copper), 0.4);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 2px 4px rgba(0,0,0,0.6),
+    inset 0 -1px 1px rgba(255,255,255,0.03),
+    0 1px 0 rgba(var(--border-copper-bright), 0.1);
+  position: relative; cursor: pointer; transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.mech-switch-track::before {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px;
+  background: linear-gradient(180deg, #2a2420, #181310);
+  border: 1px solid rgba(var(--border-copper), 0.35);
+  border-radius: 12px;
+  box-shadow:
+    0 1px 2px rgba(0,0,0,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.05);
+  transition: transform var(--transition-med), background var(--transition-med), box-shadow var(--transition-med);
+  z-index: 1;
+}
+.mech-switch-track::after {
+  content: attr(data-off); position: absolute; top: 50%; left: 34px; transform: translateY(-50%);
+  font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+.mech-switch input:checked + .mech-switch-track { border-color: rgba(var(--accent-olive-bright), 0.6); box-shadow: inset 0 2px 4px rgba(0,0,0,0.6), 0 0 0 1px rgba(var(--accent-olive), 0.2), 0 0 12px rgba(var(--accent-olive), 0.15); }
+.mech-switch input:checked + .mech-switch-track::before { transform: translateX(42px); background: linear-gradient(180deg, var(--accent-olive), #6b7d5e); box-shadow: 0 1px 2px rgba(0,0,0,0.5), 0 0 8px rgba(var(--accent-olive), 0.5), inset 0 1px 0 rgba(255,255,255,0.1); }
+.mech-switch input:checked + .mech-switch-track::after { content: attr(data-on); left: 6px; color: var(--accent-olive-bright); }
+.mech-switch:hover .mech-switch-track { border-color: rgba(var(--border-copper-bright), 0.6); }
+.mech-switch .led {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent-crimson); box-shadow: 0 0 0 2px rgba(var(--accent-crimson), 0.2), 0 0 8px var(--accent-crimson);
+  transition: background var(--transition-med), box-shadow var(--transition-med);
+}
+.mech-switch input:checked ~ .led { background: var(--accent-olive-bright); box-shadow: 0 0 0 2px rgba(var(--accent-olive), 0.2), 0 0 12px var(--accent-olive); }
+.mech-switch-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; }
+
+/* ===== CENTERPIECE: TOPOLOGY ===== */
+.topology { grid-area: topology; position: relative; }
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid rgba(var(--border-copper), 0.35);
+  border-radius: var(--radius-card);
+  display: flex; flex-direction: column; height: 100%;
+  box-shadow: 0 4px 24px -4px rgba(0,0,0,0.7);
+}
+.panel::before { content: ""; position: absolute; inset: 1px; border-radius: calc(var(--radius-card) - 1px); border: 1px solid transparent; background: linear-gradient(180deg, rgba(var(--border-copper-bright), 0.06), transparent 40%) border-box; -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+.panel-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid rgba(var(--border-copper), 0.2); background: rgba(0,0,0,0.2); border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.panel-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-secondary); }
+.panel-title .accent { color: var(--accent-lavender-bright); }
+.panel-content { flex: 1; overflow: hidden; position: relative; }
+
+.topology-canvas { width: 100%; height: 100%; display: block; }
+.topology-legend { position: absolute; bottom: 12px; left: 12px; display: flex; gap: 16px; pointer-events: none; z-index: 10; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+.legend-dot.controller { background: var(--accent-lavender); box-shadow: 0 0 8px var(--accent-lavender); }
+.legend-dot.worker { background: var(--accent-olive); box-shadow: 0 0 8px var(--accent-olive); }
+.legend-dot.offline { background: var(--text-muted); }
+.legend-line { width: 24px; height: 2px; background: linear-gradient(90deg, transparent, var(--accent-lavender), transparent); border-radius: 1px; }
+
+/* ===== RIGHT RAIL: HARDWARE CARDS ===== */
+.hardware { grid-area: hardware; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 4px; }
+.hardware::-webkit-scrollbar { width: 6px; }
+.hardware::-webkit-scrollbar-track { background: transparent; }
+.hardware::-webkit-scrollbar-thumb { background: rgba(var(--border-copper), 0.3); border-radius: 3px; }
+.hardware::-webkit-scrollbar-thumb:hover { background: rgba(var(--border-copper), 0.5); }
+
+.hw-card {
+  background: var(--bg-panel);
+  border: 1px solid rgba(var(--border-copper), 0.35);
+  border-radius: var(--radius-card);
+  padding: 12px;
+  flex-shrink: 0;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  position: relative;
+}
+.hw-card::before { content: ""; position: absolute; inset: 1px; border-radius: calc(var(--radius-card) - 1px); border: 1px solid transparent; background: linear-gradient(180deg, rgba(var(--border-copper-bright), 0.05), transparent) border-box; -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+.hw-card:hover { border-color: rgba(var(--border-copper-bright), 0.5); box-shadow: 0 0 0 1px rgba(var(--accent-lavender), 0.1); }
+.hw-card.mutex-active { border-color: rgba(var(--accent-lavender), 0.5); box-shadow: 0 0 0 1px rgba(var(--accent-lavender), 0.15), 0 0 20px -5px rgba(var(--accent-lavender), 0.1); }
+.hw-card.mutex-active::after { content: ""; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; background: var(--accent-lavender); border-radius: 50%; box-shadow: 0 0 8px var(--accent-lavender); animation: mutex-pulse 1.5s ease-in-out infinite; }
+@keyframes mutex-pulse { 0%,100% { opacity: 0.6; transform: scale(1); } 50% { opacity: 1; transform: scale(1.15); } }
+
+.hw-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(var(--border-copper), 0.15); }
+.hw-node-name { font-weight: 600; color: var(--text-primary); }
+.hw-node-ip { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.hw-model-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; background: rgba(var(--accent-lavender), 0.1); border: 1px solid rgba(var(--accent-lavender), 0.25); border-radius: 20px;
+  font-size: 10px; color: var(--accent-lavender-bright); text-transform: uppercase; letter-spacing: 0.05em;
+}
+.hw-model-badge.idle { background: rgba(var(--text-muted), 0.1); border-color: rgba(var(--text-muted), 0.25); color: var(--text-muted); }
+
+.vram-bar { margin-bottom: 10px; }
+.vram-bar-header { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.vram-bar-track { height: 10px; background: rgba(0,0,0,0.4); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: 5px; overflow: hidden; position: relative; }
+.vram-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent-olive), var(--accent-lavender)); border-radius: 4px; transition: width var(--transition-med); }
+.vram-bar-fill.warn { background: linear-gradient(90deg, var(--accent-amber), var(--accent-crimson)); }
+.vram-bar-fill.crit { background: linear-gradient(90deg, var(--accent-crimson), #ff4d4d); }
+
+.hw-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.hw-metric { display: flex; flex-direction: column; gap: 2px; }
+.hw-metric-label { font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.hw-metric-value { font-size: 13px; font-weight: 500; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.hw-metric-value.warn { color: var(--accent-amber); }
+.hw-metric-value.hot { color: var(--accent-crimson); }
+.hw-metric-value.ok { color: var(--accent-olive-bright); }
+
+/* ===== BOTTOM DRAWER ===== */
+.drawer { grid-area: drawer; display: flex; flex-direction: column; height: 100%; }
+.drawer-tabs { display: flex; gap: 4px; padding: 4px; background: var(--bg-panel); border: 1px solid rgba(var(--border-copper), 0.35); border-radius: var(--radius-card) var(--radius-card) 0 0; border-bottom: none; }
+.drawer-tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; background: transparent; border: none; border-radius: var(--radius-tight); color: var(--text-muted); font-family: inherit; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; transition: all var(--transition-fast); }
+.drawer-tab:hover { color: var(--text-secondary); background: rgba(var(--border-copper), 0.08); }
+.drawer-tab.active { color: var(--accent-lavender-bright); background: rgba(var(--accent-lavender), 0.12); box-shadow: inset 0 -2px 0 var(--accent-lavender); }
+.drawer-tab .count { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.drawer-tab.active .count { color: var(--accent-lavender-bright); }
+
+.drawer-content { flex: 1; background: var(--bg-panel); border: 1px solid rgba(var(--border-copper), 0.35); border-radius: 0 0 var(--radius-card) var(--radius-card); border-top: none; overflow: hidden; display: flex; flex-direction: column; }
+.drawer-panel { display: none; flex: 1; overflow-y: auto; padding: 12px; }
+.drawer-panel.active { display: flex; flex-direction: column; }
+.drawer-panel::-webkit-scrollbar { width: 6px; }
+.drawer-panel::-webkit-scrollbar-track { background: transparent; }
+.drawer-panel::-webkit-scrollbar-thumb { background: rgba(var(--border-copper), 0.3); border-radius: 3px; }
+
+.event-feed { display: flex; flex-direction: column; gap: 6px; }
+.event-pill {
+  display: grid; grid-template-columns: 70px 1fr 80px 70px 60px 80px; gap: 8px; align-items: center;
+  padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(var(--border-copper), 0.2); border-radius: var(--radius-tight);
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+  animation: slide-in 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes slide-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+.event-pill:hover { border-color: rgba(var(--border-copper-bright), 0.4); background: rgba(var(--border-copper), 0.05); }
+.event-pill.fallback { border-left: 3px solid var(--accent-amber); }
+.event-pill.failover { border-left: 3px solid var(--accent-crimson); }
+.event-pill.prewarm { border-left: 3px solid var(--accent-lavender); }
+.event-time { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.event-agent { font-weight: 500; color: var(--accent-lavender-bright); font-size: 11px; }
+.event-route { font-size: 11px; color: var(--text-secondary); }
+.event-tokens { font-size: 11px; color: var(--accent-olive-bright); font-variant-numeric: tabular-nums; text-align: right; }
+.event-latency { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; text-align: right; }
+.event-ref { font-size: 10px; color: var(--text-muted); font-family: inherit; }
+
+.raw-logs { display: flex; flex-direction: column; gap: 4px; font-size: 11px; line-height: 1.5; }
+.raw-log { padding: 6px 10px; background: rgba(0,0,0,0.3); border: 1px solid rgba(var(--border-copper), 0.15); border-radius: var(--radius-tight); font-family: inherit; color: var(--text-secondary); white-space: pre-wrap; word-break: break-word; }
+.raw-log.error { border-left: 3px solid var(--accent-crimson); color: var(--accent-crimson); }
+.raw-log.warn { border-left: 3px solid var(--accent-amber); color: var(--accent-amber); }
+.raw-log.info { border-left: 3px solid var(--accent-olive); color: var(--accent-olive-bright); }
+
+.empty-state { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 12px; }
+
+/* ===== TOOLTIPS ===== */
+.tooltip { position: fixed; z-index: 1000; pointer-events: none; opacity: 0; transition: opacity var(--transition-fast); }
+.tooltip.visible { opacity: 1; }
+.tooltip-content { background: var(--bg-panel); border: 1px solid rgba(var(--border-copper), 0.5); border-radius: var(--radius-tight); padding: 8px 12px; font-size: 11px; color: var(--text-primary); box-shadow: 0 8px 32px -4px rgba(0,0,0,0.8); white-space: nowrap; }
+.tooltip-content strong { color: var(--accent-lavender-bright); display: block; margin-bottom: 4px; }
+.tooltip-content .row { display: flex; justify-content: space-between; gap: 16px; margin: 2px 0; }
+.tooltip-content .row span:last-child { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ===== CONNECTION STATUS INDICATOR ===== */
+.conn-status { display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(0,0,0,0.3); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: 20px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+.conn-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-crimson); box-shadow: 0 0 6px var(--accent-crimson); }
+.conn-status.connected .dot { background: var(--accent-olive-bright); box-shadow: 0 0 8px var(--accent-olive); }
+.conn-status.connecting .dot { background: var(--accent-amber); box-shadow: 0 0 8px var(--accent-amber); animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+  <!-- TOP TELEMETRY HEADER -->
+  <header class="header">
+    <div class="header-left">
+      <div class="brand">
+        <span class="brand-icon">◆</span>
+        <span class="brand-text">agenic <span>orchestrator</span></span>
+      </div>
+    </div>
+    <div class="header-center">
+      <div class="cluster-gauge" id="vramGauge" title="Cluster VRAM Pool">
+        <span class="gauge-label">VRAM Pool</span>
+        <div class="gauge-track"><div class="gauge-fill" id="vramFill" style="width: 0%"></div></div>
+        <span class="gauge-value tabular" id="vramValue">— / — GB</span>
+      </div>
+      <div class="throughput" id="throughputGauge" title="Cluster Throughput">
+        <span class="gauge-label">Throughput</span>
+        <div class="sparkline"><svg id="sparklineSVG" viewBox="0 0 140 32" preserveAspectRatio="none"></svg></div>
+        <span class="throughput-value tabular" id="throughputValue">— tok/s</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="mech-switch" title="Air-Gap Kill-Switch: Locks all traffic to Tailscale mesh + localhost">
+        <input type="checkbox" id="airgapSwitch" checked>
+        <div class="mech-switch-track" data-on="LOCKED" data-off="OPEN"></div>
+        <span class="led" id="airgapLED"></span>
+        <span class="mech-switch-label">Air-Gap</span>
+      </div>
+      <div class="mech-switch" title="JIT Pre-Warm: Pre-load next DAG stage during upstream generation">
+        <input type="checkbox" id="prewarmSwitch" checked>
+        <div class="mech-switch-track" data-on="ON" data-off="OFF"></div>
+        <span class="led" id="prewarmLED"></span>
+        <span class="mech-switch-label">Pre-Warm</span>
+      </div>
+      <div class="mech-switch" title="Judge Mode: Enable multi-judge consensus for swarms">
+        <input type="checkbox" id="judgeSwitch">
+        <div class="mech-switch-track" data-on="ON" data-off="OFF"></div>
+        <span class="led" id="judgeLED"></span>
+        <span class="mech-switch-label">Judge</span>
+      </div>
+      <div class="conn-status" id="connStatus">
+        <span class="dot"></span>
+        <span>Connecting...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- CENTERPIECE: LIVE MESH TOPOLOGY -->
+  <section class="panel topology" id="topologyPanel">
+    <div class="panel-header">
+      <span class="panel-title">Mesh Topology <span class="accent">◆</span></span>
+      <span style="font-size:10px;color:var(--text-muted);" id="topologyNodeCount">0 nodes</span>
+    </div>
+    <div class="panel-content">
+      <canvas class="topology-canvas" id="topologyCanvas"></canvas>
+      <div class="topology-legend">
+        <div class="legend-item"><span class="legend-dot controller"></span>Controller</div>
+        <div class="legend-item"><span class="legend-dot worker"></span>Worker</div>
+        <div class="legend-item"><span class="legend-line"></span>Active Route</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT RAIL: HARDWARE & VRAM CARDS -->
+  <aside class="hardware" id="hardwareRail" aria-label="Hardware Metrics"></aside>
+
+  <!-- BOTTOM DRAWER -->
+  <aside class="drawer">
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" data-panel="events" id="tabEvents">
+        Events <span class="count" id="eventCount">0</span>
+      </button>
+      <button class="drawer-tab" data-panel="logs" id="tabLogs">
+        Raw Logs <span class="count" id="logCount">0</span>
+      </button>
+    </div>
+    <div class="drawer-content">
+      <div class="drawer-panel active" id="panelEvents" role="log" aria-live="polite" aria-label="Routing Events"></div>
+      <div class="drawer-panel" id="panelLogs" role="log" aria-live="polite" aria-label="Raw Logs"></div>
+    </div>
+  </aside>
+</div>
+
+<div class="tooltip" id="tooltip"><div class="tooltip-content" id="tooltipContent"></div></div>
+
+<script>
+// ===== STATE & CONFIG =====
+const state = {
+  nodes: [],
+  gpus: [],
+  routing: [],
+  events: [],
+  logs: [],
+  throughputHistory: Array(60).fill(0),
+  connected: false,
+  ws: null,
+  reconnectAttempts: 0,
+  maxReconnectAttempts: 10,
+  reconnectDelay: 1000,
+  animationFrame: null,
+  topologyNodes: [],
+  topologyEdges: [],
+  hoveredElement: null,
+};
+
+const WS_URL = `ws://${location.host}/ws`;
+const MAX_EVENTS = 100;
+const MAX_LOGS = 200;
+const THROUGHPUT_MAX = 5000; // tok/s scale for sparkline
+
+// ===== UTILITIES =====
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const fmt = (n, d = 1) => n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const nowISO = () => new Date().toISOString().slice(11, 23);
+
+// ===== TOOLTIP =====
+const tooltip = $('#tooltip');
+const tooltipContent = $('#tooltipContent');
+function showTooltip(e, html) {
+  tooltipContent.innerHTML = html;
+  tooltip.classList.add('visible');
+  positionTooltip(e);
+}
+function hideTooltip() { tooltip.classList.remove('visible'); }
+function positionTooltip(e) {
+  const rect = tooltipContent.getBoundingClientRect();
+  let x = e.clientX + 16;
+  let y = e.clientY - rect.height - 12;
+  if (x + rect.width > window.innerWidth - 16) x = e.clientX - rect.width - 16;
+  if (y < 16) y = e.clientY + 20;
+  tooltip.style.left = `${x}px`;
+  tooltip.style.top = `${y}px`;
+}
+document.addEventListener('mousemove', e => { if (tooltip.classList.contains('visible')) positionTooltip(e); });
+
+// ===== SPARKLINE =====
+function drawSparkline() {
+  const svg = $('#sparklineSVG');
+  const data = state.throughputHistory;
+  const w = 140, h = 32, padding = 2;
+  const maxVal = Math.max(...data, 1);
+  const points = data.map((v, i) => {
+    const x = padding + (i / (data.length - 1)) * (w - 2 * padding);
+    const y = h - padding - (v / maxVal) * (h - 2 * padding);
+    return `${x},${y}`;
+  }).join(' ');
+  const gradientId = 'sparkGrad';
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="${getComputedStyle(document.documentElement).getPropertyValue('--accent-olive').trim()}"/>
+        <stop offset="100%" stop-color="${getComputedStyle(document.documentElement).getPropertyValue('--accent-lavender').trim()}"/>
+      </linearGradient>
+    </defs>
+    <polyline fill="none" stroke="url(#${gradientId})" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" points="${points}" opacity="0.8"/>
+    <polyline fill="none" stroke="url(#${gradientId})" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round" points="${points}" opacity="0.3" filter="url(#glow)"/>
+  `;
+}
+
+// ===== TOPOLOGY CANVAS =====
+const canvas = $('#topologyCanvas');
+const ctx = canvas.getContext('2d');
+let canvasW = 0, canvasH = 0, dpr = 1;
+
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  dpr = window.devicePixelRatio || 1;
+  canvasW = rect.width;
+  canvasH = rect.height;
+  canvas.width = canvasW * dpr;
+  canvas.height = canvasH * dpr;
+  canvas.style.width = canvasW + 'px';
+  canvas.style.height = canvasH + 'px';
+  ctx.scale(dpr, dpr);
+}
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function drawTopology() {
+  if (!canvasW || !canvasH) return;
+  ctx.clearRect(0, 0, canvasW, canvasH);
+
+  // Build node positions if needed
+  const controllerNodes = state.nodes.filter(n => n.id === 'controller' || n.name.toLowerCase().includes('controller'));
+  const workerNodes = state.nodes.filter(n => n.id !== 'controller' && !n.name.toLowerCase().includes('controller'));
+  const allNodes = [...controllerNodes, ...workerNodes];
+
+  const centerX = canvasW / 2;
+  const centerY = canvasH / 2;
+  const radius = Math.min(canvasW, canvasH) * 0.35;
+
+  state.topologyNodes = allNodes.map((node, i) => {
+    let x, y;
+    if (i === 0 && controllerNodes.length) {
+      x = centerX; y = centerY;
+    } else {
+      const angle = (i - (controllerNodes.length ? 1 : 0)) * (Math.PI * 2 / Math.max(1, workerNodes.length)) - Math.PI / 2;
+      x = centerX + Math.cos(angle) * radius;
+      y = centerY + Math.sin(angle) * radius;
+    }
+    return { ...node, x, y, radius: 28 + (node.loaded_models?.length || 0) * 2 };
+  });
+
+  // Edges with animation
+  state.topologyEdges = [];
+  state.routing.forEach(route => {
+    const src = state.topologyNodes.find(n => n.id === route.node_id || n.name === route.node);
+    const dst = state.topologyNodes.find(n => n.id === 'controller' || n.name.toLowerCase().includes('controller'));
+    if (src && dst) {
+      state.topologyEdges.push({ src, dst, route, progress: 0, active: true });
+    }
+  });
+
+  // Draw edges
+  const now = performance.now();
+  state.topologyEdges.forEach(edge => {
+    const dx = edge.dst.x - edge.src.x;
+    const dy = edge.dst.y - edge.src.y;
+    const dist = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+
+    // Shorten to node radii
+    const startX = edge.src.x + Math.cos(angle) * edge.src.radius;
+    const startY = edge.src.y + Math.sin(angle) * edge.src.radius;
+    const endX = edge.dst.x - Math.cos(angle) * edge.dst.radius;
+    const endY = edge.dst.y - Math.sin(angle) * edge.dst.radius;
+
+    // Pulse animation for active routes
+    const pulse = (Math.sin(now / 300 + edge.src.x) + 1) / 2;
+    const alpha = edge.active ? 0.4 + pulse * 0.4 : 0.15;
+
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.strokeStyle = `rgba(181, 126, 220, ${alpha})`;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -now / 30;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Ping label at midpoint
+    const midX = (startX + endX) / 2;
+    const midY = (startY + endY) / 2;
+    ctx.font = '10px JetBrains Mono';
+    ctx.fillStyle = `rgba(181, 126, 220, ${alpha + 0.2})`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${edge.route.latency_ms?.toFixed(0) || '?'}ms`, midX, midY - 8);
+  });
+
+  // Draw nodes
+  state.topologyNodes.forEach(node => {
+    const online = node.online !== false;
+    const isController = node.id === 'controller' || node.name.toLowerCase().includes('controller');
+    const r = node.radius;
+
+    // Outer glow ring
+    if (online) {
+      const glowColor = isController ? '181, 126, 220' : '120, 134, 107';
+      const gradient = ctx.createRadialGradient(node.x, node.y, r * 0.5, node.x, node.y, r * 2.5);
+      gradient.addColorStop(0, `rgba(${glowColor}, 0.15)`);
+      gradient.addColorStop(1, `rgba(${glowColor}, 0)`);
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r * 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = gradient;
+      ctx.fill();
+    }
+
+    // Node body
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = online ? (isController ? '#1A161C' : '#161813') : '#121010';
+    ctx.fill();
+    ctx.strokeStyle = online ? (isController ? 'rgba(181,126,220,0.6)' : 'rgba(120,134,107,0.6)') : 'rgba(107,99,88,0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Inner accent ring
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, r - 3, 0, Math.PI * 2);
+    ctx.strokeStyle = online ? (isController ? 'rgba(181,126,220,0.25)' : 'rgba(120,134,107,0.25)') : 'rgba(107,99,88,0.15)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Model count indicators
+    const modelCount = node.loaded_models?.length || 0;
+    if (modelCount > 0) {
+      for (let i = 0; i < Math.min(modelCount, 5); i++) {
+        const angle = (i / Math.max(1, modelCount)) * Math.PI * 2 - Math.PI / 2;
+        const dotR = 3;
+        const dotX = node.x + Math.cos(angle) * (r + 6);
+        const dotY = node.y + Math.sin(angle) * (r + 6);
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = isController ? 'rgba(181,126,220,0.8)' : 'rgba(120,134,107,0.8)';
+        ctx.fill();
+      }
+    }
+
+    // Label
+    ctx.font = '500 11px JetBrains Mono';
+    ctx.fillStyle = online ? '#E8E4DD' : '#6B6358';
+    ctx.textAlign = 'center';
+    ctx.fillText(node.name, node.x, node.y + r + 18);
+  });
+
+  // Update node count
+  $('#topologyNodeCount').textContent = `${state.nodes.filter(n => n.online).length}/${state.nodes.length} nodes`;
+}
+
+function animateTopology() {
+  drawTopology();
+  state.animationFrame = requestAnimationFrame(animateTopology);
+}
+
+// ===== HARDWARE CARDS =====
+function renderHardware() {
+  const rail = $('#hardwareRail');
+  const gpusByNode = {};
+  state.gpus.forEach(g => {
+    if (!gpusByNode[g.node]) gpusByNode[g.node] = [];
+    gpusByNode[g.node].push(g);
+  });
+
+  const nodeMap = {};
+  state.nodes.forEach(n => nodeMap[n.name] = n);
+
+  rail.innerHTML = Object.entries(gpusByNode).map(([nodeName, gpus]) => {
+    const node = nodeMap[nodeName];
+    const online = node?.online !== false;
+    const models = node?.loaded_models || [];
+    const mutexActive = gpus.some(g => g.mutex_active);
+
+    return `
+      <article class="hw-card${mutexActive ? ' mutex-active' : ''}" data-node="${nodeName}">
+        <header class="hw-card-header">
+          <div>
+            <div class="hw-node-name">${nodeName}</div>
+            <div class="hw-node-ip">${node?.ip || '—'}</div>
+          </div>
+          <span class="hw-model-badge${models.length === 0 ? ' idle' : ''}">${models[0] || 'no model'}${models.length > 1 ? ` +${models.length - 1}` : ''}</span>
+        </header>
+        ${gpus.map(gpu => `
+          <div class="vram-bar">
+            <div class="vram-bar-header">
+              <span>${gpu.name} VRAM</span>
+              <span class="tabular">${fmt(gpu.memory_used_gb, 1)} / ${fmt(gpu.memory_total_gb, 1)} GB</span>
+            </div>
+            <div class="vram-bar-track">
+              <div class="vram-bar-fill${gpu.memory_used_pct > 85 ? ' crit' : gpu.memory_used_pct > 70 ? ' warn' : ''}" style="width: ${gpu.memory_used_pct}%"></div>
+            </div>
+          </div>
+          <div class="hw-metrics">
+            <div class="hw-metric">
+              <span class="hw-metric-label">Core Temp</span>
+              <span class="hw-metric-value tabular${gpu.temperature_c > 80 ? ' hot' : gpu.temperature_c > 70 ? ' warn' : ' ok'}">${gpu.temperature_c.toFixed(0)}°C</span>
+            </div>
+            <div class="hw-metric">
+              <span class="hw-metric-label">Power Draw</span>
+              <span class="hw-metric-value tabular">${gpu.power_watts.toFixed(0)}W</span>
+            </div>
+            <div class="hw-metric">
+              <span class="hw-metric-label">Utilization</span>
+              <span class="hw-metric-value tabular${gpu.utilization_pct > 90 ? ' hot' : gpu.utilization_pct > 70 ? ' warn' : ''}">${gpu.utilization_pct.toFixed(0)}%</span>
+            </div>
+            <div class="hw-metric">
+              <span class="hw-metric-label">Free VRAM</span>
+              <span class="hw-metric-value tabular${gpu.memory_free_gb < 1 ? ' hot' : gpu.memory_free_gb < 2 ? ' warn' : ' ok'}">${gpu.memory_free_gb.toFixed(1)}GB</span>
+            </div>
+          </div>
+        `).join('')}
+      </article>
+    `;
+  }).join('');
+
+  // Add tooltip listeners
+  $$('.hw-card', rail).forEach(card => {
+    card.addEventListener('mouseenter', e => {
+      const nodeName = card.dataset.node;
+      const node = state.nodes.find(n => n.name === nodeName);
+      if (!node) return;
+      const gpus = state.gpus.filter(g => g.node === nodeName);
+      showTooltip(e, `
+        <strong>${nodeName}</strong>
+        <div class="row"><span>Tailscale IP</span><span>${node.ip}</span></div>
+        <div class="row"><span>Status</span><span>${node.online ? 'Online' : 'Offline'}</span></div>
+        <div class="row"><span>Ping</span><span>${node.ping_ms?.toFixed(0) || '?'}ms</span></div>
+        <div class="row"><span>Models</span><span>${node.loaded_models?.join(', ') || 'none'}</span></div>
+        ${gpus.map(g => `
+          <div class="row"><span>${g.name}</span><span>${fmt(g.memory_used_gb,1)}/${fmt(g.memory_total_gb,1)}GB • ${g.temperature_c.toFixed(0)}°C • ${g.power_watts.toFixed(0)}W</span></div>
+        `).join('')}
+      `);
+    });
+    card.addEventListener('mouseleave', hideTooltip);
+    card.addEventListener('mousemove', positionTooltip);
+  });
+}
+
+// ===== EVENT FEED =====
+function renderEvents() {
+  const panel = $('#panelEvents');
+  const events = [...state.events].reverse().slice(0, 50);
+
+  if (events.length === 0) {
+    panel.innerHTML = '<div class="empty-state">No routing events yet</div>';
+    return;
+  }
+
+  panel.innerHTML = events.map(ev => {
+    const time = new Date(ev.timestamp * 1000).toLocaleTimeString();
+    const typeClass = ev.fallback ? 'fallback' : ev.prewarm ? 'prewarm' : ev.failover ? 'failover' : '';
+    return `
+      <div class="event-pill ${typeClass}" data-ref="${ev.ref_id || ''}">
+        <span class="event-time">${time}</span>
+        <span class="event-agent">${ev.agent_role || ev.model || '—'}</span>
+        <span class="event-route">${ev.node_id || '—'} → ${ev.gpu_id || '—'}</span>
+        <span class="event-tokens tabular">${fmt(ev.tokens_per_sec || ev.tokens || 0, 0)}/s</span>
+        <span class="event-latency tabular">${(ev.latency_ms || 0).toFixed(0)}ms</span>
+        <span class="event-ref">${ev.ref_id ? `#${ev.ref_id.slice(0,8)}` : '—'}</span>
+      </div>
+    `;
+  }).join('');
+
+  $('#eventCount').textContent = state.events.length;
+}
+
+// ===== RAW LOGS =====
+function renderLogs() {
+  const panel = $('#panelLogs');
+  const logs = [...state.logs].reverse().slice(0, 100);
+
+  if (logs.length === 0) {
+    panel.innerHTML = '<div class="empty-state">No raw logs yet</div>';
+    return;
+  }
+
+  panel.innerHTML = logs.map(log => `
+    <div class="raw-log ${log.level || 'info'}">
+      <span style="color:var(--text-muted);font-variant-numeric:tabular-nums;">${new Date(log.timestamp * 1000).toLocaleTimeString()}</span>
+      <span style="margin-left:8px;">${log.message}</span>
+    </div>
+  `).join('');
+
+  $('#logCount').textContent = state.logs.length;
+}
+
+// ===== HEADER GAUGES =====
+function updateHeaderGauges() {
+  // VRAM Pool
+  const totalVRAM = state.gpus.reduce((sum, g) => sum + g.memory_total_gb, 0);
+  const usedVRAM = state.gpus.reduce((sum, g) => sum + g.memory_used_gb, 0);
+  const vramPct = totalVRAM ? (usedVRAM / totalVRAM) * 100 : 0;
+  $('#vramFill').style.width = `${vramPct}%`;
+  $('#vramFill').className = 'gauge-fill' + (vramPct > 85 ? ' crit' : vramPct > 70 ? ' warn' : '');
+  $('#vramValue').textContent = `${fmt(usedVRAM, 1)} / ${fmt(totalVRAM, 1)} GB`;
+
+  // Throughput sparkline
+  const currentThroughput = state.routing.reduce((sum, r) => sum + (r.tokens_per_sec || 0), 0);
+  state.throughputHistory.push(currentThroughput);
+  state.throughputHistory.shift();
+  drawSparkline();
+  $('#throughputValue').textContent = `${fmt(currentThroughput, 0)} tok/s`;
+}
+
+// ===== FULL RENDER =====
+function renderAll(data) {
+  state.nodes = data.nodes || [];
+  state.gpus = data.gpus || [];
+  state.routing = data.routing || [];
+
+  updateHeaderGauges();
+  renderHardware();
+  renderEvents();
+  renderLogs();
+  // Topology renders via animation loop
+}
+
+// ===== WEBSOCKET =====
+function connectWS() {
+  const statusEl = $('#connStatus');
+  statusEl.className = 'conn-status connecting';
+  statusEl.querySelector('span:last-child').textContent = 'Connecting...';
+
+  state.ws = new WebSocket(WS_URL);
+
+  state.ws.onopen = () => {
+    state.connected = true;
+    state.reconnectAttempts = 0;
+    statusEl.className = 'conn-status connected';
+    statusEl.querySelector('span:last-child').textContent = 'Connected';
+  };
+
+  state.ws.onmessage = e => {
+    try {
+      const data = JSON.parse(e.data);
+      renderAll(data);
+    } catch (err) {
+      console.error('WS message parse error:', err);
+    }
+  };
+
+  state.ws.onclose = () => {
+    state.connected = false;
+    statusEl.className = 'conn-status';
+    statusEl.querySelector('span:last-child').textContent = 'Disconnected';
+    scheduleReconnect();
+  };
+
+  state.ws.onerror = err => {
+    console.error('WS error:', err);
+  };
+}
+
+function scheduleReconnect() {
+  if (state.reconnectAttempts >= state.maxReconnectAttempts) return;
+  const delay = state.reconnectDelay * Math.pow(1.5, state.reconnectAttempts);
+  state.reconnectAttempts++;
+  setTimeout(connectWS, delay);
+}
+
+// ===== DRAWER TABS =====
+$$('.drawer-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    $$('.drawer-tab').forEach(t => t.classList.remove('active'));
+    $$('.drawer-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    $(`#panel${tab.dataset.panel.charAt(0).toUpperCase() + tab.dataset.panel.slice(1)}`).classList.add('active');
+  });
+});
+
+// ===== MECH SWITCH HANDLERS =====
+$('#airgapSwitch').addEventListener('change', e => sendControl('airgap', e.target.checked));
+$('#prewarmSwitch').addEventListener('change', e => sendControl('prewarm', e.target.checked));
+$('#judgeSwitch').addEventListener('change', e => sendControl('judge', e.target.checked));
+
+function sendControl(key, value) {
+  if (state.ws?.readyState === WebSocket.OPEN) {
+    state.ws.send(JSON.stringify({ type: 'control', key, value }));
+  }
+}
+
+// ===== INIT =====
+function init() {
+  resizeCanvas();
+  window.addEventListener('resize', () => { resizeCanvas(); drawSparkline(); });
+  connectWS();
+  animateTopology();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+</script>
+</body>
+</html>

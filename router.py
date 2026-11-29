@@ -9,7 +9,7 @@ import uuid
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, UTC
 from enum import Enum
 from typing import Any
 
@@ -20,6 +20,11 @@ from pydantic import BaseModel, Field
 
 from config import get_config, GPUConfig, NodeConfig
 from telemetry import GPUMetrics, NodeMetrics, TelemetryAggregator, get_telemetry, close_telemetry
+
+try:
+    from command_deck import get_dashboard
+except ImportError:
+    get_dashboard = None
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +78,7 @@ class Router:
         self._running = False
         self._health_task: asyncio.Task | None = None
         self._prewarm_task: asyncio.Task | None = None
+        self._dashboard = get_dashboard() if get_dashboard else None
         self._stats = {
             "total_requests": 0,
             "successful_requests": 0,
@@ -282,6 +288,9 @@ class Router:
                 decision.fallback = True
                 decision.reason = f"Failover from {model}: {decision.reason}"
                 self._stats["fallbacks"] += 1
+                # Record failover event
+                if self._dashboard:
+                    self._dashboard.add_raw_log("warn", f"Failover: {model} -> {fallback} on {decision.node_id}:{decision.gpu_id}")
                 return decision
 
         # Try smaller quant of same model family
@@ -369,6 +378,9 @@ class Router:
                             self._stats["by_model"][model]["latency_ms"] * 0.9 + latency_ms * 0.1
                         )
                         self._stats["by_node"][inst.node.id]["tokens"] += tokens
+                        # Record event for dashboard
+                        if self._dashboard:
+                            self._dashboard.record_routing_event(decision, latency_ms, tokens)
                         return data
 
                     # Handle specific error codes
@@ -427,6 +439,11 @@ class Router:
                         if resp.status_code != 200:
                             raise HTTPException(resp.status_code, await resp.aread())
 
+                        start = time.time()
+                        # Record streaming start event
+                        if self._dashboard:
+                            self._dashboard.record_routing_event(decision, 0, 0)
+                        
                         async for chunk in resp.aiter_bytes():
                             yield chunk
                         return
@@ -487,7 +504,7 @@ class ChatCompletionRequest(BaseModel):
 
 @app.get("/health")
 async def health():
-    return {"status": "healthy", "timestamp": datetime.utcnow().isoformat()}
+    return {"status": "healthy", "timestamp": datetime.now(UTC).isoformat()}
 
 
 @app.get("/v1/models")
