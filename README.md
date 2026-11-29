@@ -1,6 +1,6 @@
 # AI Swarm Engine
 
-Production-ready multi-node AI inference fabric with VRAM pooling, DAG/Judge swarms, distributed MCP, and air-gap enforcement.
+Production-ready multi-node AI inference fabric with VRAM pooling, DAG/Judge swarms, distributed MCP, air-gap enforcement, and **LAN-based multi-node orchestration**.
 
 **Currently deployed on dual RTX 3050 (6GB each) with LM Studio backend.**
 
@@ -19,24 +19,26 @@ Production-ready multi-node AI inference fabric with VRAM pooling, DAG/Judge swa
 │  │       Shared State (SQLite)          │                       │
 │  │       Circuit Breakers               │                       │
 │  │       MCP Router                     │                       │
+│  │       LAN Manager                    │                       │
+│  │       mDNS Discovery                 │                       │
 │  └──────────────────────────────────────┘                       │
 └──────────────────────────┬──────────────────────────────────────┘
-                           │ Tailscale / LM Link (Encrypted Mesh)
-            ┌───────────────┼───────────────┐
-            ▼               ▼               ▼
-     ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
-     │  WORKER 1   │ │  WORKER 2   │ │  WORKER N   │
-     │ (2x RTX 3050)│ │             │ │             │
-     │             │ │             │ │             │
-     │ lms server  │ │ lms server  │ │ lms server  │
-     │ :1234/v1    │ │ :1234/v1    │ │ :1234/v1    │
-     │ LM Link     │ │ LM Link     │ │ LM Link     │
-     │             │ │             │ │             │
-     │ MCP Server  │ │ MCP Server  │ │ MCP Server  │
-     │ :8080       │ │ :8080       │ │ :8080       │
-     │ Telemetry   │ │ Telemetry   │ │ Telemetry   │
-     │ :9090       │ │ :9090       │ │ :9090       │
-     └─────────────┘ └─────────────┘ └─────────────┘
+                           │ LAN / Tailscale / LM Link (Encrypted Mesh)
+           ┌───────────────┼───────────────┐
+           ▼               ▼               ▼
+    ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
+    │  WORKER 1   │ │  WORKER 2   │ │  WORKER N   │
+    │ (2x RTX 3050)│ │             │ │             │
+    │             │ │             │ │             │
+    │ lms server  │ │ lms server  │ │ lms server  │
+    │ :1234/v1    │ │ :1234/v1    │ │ :1234/v1    │
+    │ LM Link     │ │ LM Link     │ │ LM Link     │
+    │             │ │             │ │             │
+    │ MCP Server  │ │ MCP Server  │ │ MCP Server  │
+    │ :8080       │ │ :8080       │ │ :8080       │
+    │ Telemetry   │ │ Telemetry   │ │ Telemetry   │
+    │ :9090       │ │ :9090       │ │ :9090       │
+    └─────────────┘ └─────────────┘ └─────────────┘
 ```
 
 ## Current Working Setup (Dual RTX 3050)
@@ -44,7 +46,7 @@ Production-ready multi-node AI inference fabric with VRAM pooling, DAG/Judge swa
 ### Hardware
 - **GPU 0**: NVIDIA GeForce RTX 3050 (6GB VRAM)
 - **GPU 1**: NVIDIA GeForce RTX 3050 (6GB VRAM)
-- **Tailscale IP**: `100.92.78.28` (configured as `127.0.0.1` for local testing)
+- **LAN**: mDNS/Zeroconf discovery on port 1235
 
 ### Loaded Models (5 models × 2 GPUs = 10 instances)
 | Model | Size | VRAM | GPU 0 | GPU 1 |
@@ -152,6 +154,169 @@ curl -s http://127.0.0.1:1235/v1/chat/completions \
 
 ---
 
+## LAN Networking Features (NEW)
+
+### Multi-Node Discovery & Orchestration
+
+The system now supports **LAN-based multi-node swarm coordination** using mDNS/Zeroconf discovery:
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│                        LAN DISCOVERY FLOW                                │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   Controller Node                          Worker Node                   │
+│   ───────────────                          ───────────                   │
+│       │                                        │                          │
+│       │  mDNS Query (_ai-swarm-engine._tcp)   │                          │
+│       │─────────────────────────────────────►│                          │
+│       │                                        │                          │
+│       │  mDNS Response (SRV + TXT records)    │                          │
+│       │◄─────────────────────────────────────│                          │
+│       │  {host, port, gpu_summary, backends,  │                          │
+│       │   version, hardware_profile}          │                          │
+│       │                                        │                          │
+│       │  Health Check (/health)               │                          │
+│       │─────────────────────────────────────►│                          │
+│       │                                        │                          │
+│       │  {online, vram, models, ping_ms}      │                          │
+│       │◄─────────────────────────────────────│                          │
+│       │                                        │                          │
+│       │  Benchmark (/v1/chat/completions)     │                          │
+│       │─────────────────────────────────────►│                          │
+│       │                                        │                          │
+│       │  {latency_ms, throughput_tok/s}       │                          │
+│       │◄─────────────────────────────────────│                          │
+│       │                                        │                          │
+│       └──────────────────┬───────────────────┘                          │
+│                          ▼                                              │
+│              ┌─────────────────────────┐                               │
+│              │   Shared State (SQLite) │                               │
+│              │   benchmark_results     │◄─── Stored with attribution   │
+│              │   (node_id, metrics,    │                               │
+│              │    hardware_profile)    │                               │
+│              └─────────────────────────┘                               │
+│                                                                          │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+### Dashboard: Network & LAN Panel
+
+The web dashboard includes a comprehensive **Network tab** with:
+
+#### 1. LAN Discovery Status
+- mDNS enabled/disabled status
+- Service name and port
+- Discovered node count
+- Remote node count (online/total)
+
+#### 2. Discovered Nodes Table (mDNS)
+| Name | Type | Host:Port | Hardware | Backends | Version | Source | Last Seen |
+|------|------|-----------|----------|----------|---------|--------|-----------|
+| worker-2 | aibench | 192.168.1.50:1235 | RTX 3080:10GB | ollama,lmstudio | 1.0.0 | mdns | 14:32:15 |
+
+#### 3. Remote Compute Nodes
+Managed nodes with real-time status:
+- **Status badge**: Online (green) / Offline (gray)
+- **VRAM mini-bar**: Visual usage indicator
+- **Loaded models**: Currently loaded on each node
+- **Latency**: Ping time to node
+- **Benchmark score**: Throughput (tok/s) from last benchmark
+- **Actions**: Benchmark, Check health buttons
+
+#### 4. Benchmark Leaderboard
+Sortable leaderboard with filters:
+- **Benchmark type**: Inference Latency / Throughput / Model Load Time
+- **Execution target**: Remote Nodes / Local
+- **Columns**: Rank, Node, Model, Throughput, Latency, VRAM, Timestamp
+- **Data source**: Shared state `benchmark_results` table
+
+#### 5. LAN Configuration Display
+Read-only view of LAN settings (requires restart to change):
+- LAN enabled, mDNS enabled, port, service name
+- Controller host, allowed networks (CIDR)
+
+#### 6. Authentication Token Management
+- **Generate Token**: Creates new API token with 24h TTL
+- **List Tokens**: Shows token, created, expires, active/revoked status
+- **Revoke Token**: Deactivates token immediately
+
+### Remote Node Manager (`remote_manager.py`)
+
+```python
+from remote_manager import RemoteNodeManager, start_remote_manager
+
+# Start manager (auto-discovers via mDNS)
+manager = await start_remote_manager(api_token="your-token")
+
+# Get online nodes
+nodes = manager.get_online_nodes()
+
+# Benchmark a specific node
+result = await manager.benchmark_node("node-id", model="nemotron-mini-4b-instruct")
+# Returns: latency_ms, throughput_tok_s, vram_total_gb, vram_free_gb, models_available
+
+# Benchmark all online nodes
+results = await manager.benchmark_all_online()
+
+# Get best node for a model
+best = manager.get_best_node_for_model("nemotron-mini-4b-instruct")
+
+# Get benchmark history
+history = manager.get_benchmark_history(node_id="node-id", limit=50)
+```
+
+### Benchmark Result Attribution
+
+All benchmarks are stored in **shared_state** with full attribution:
+
+```python
+# Schema (shared_state.py)
+@dataclass
+class BenchmarkResult:
+    id: str                          # UUID
+    benchmark_name: str              # e.g., "inference_latency"
+    model: str                       # Model tested
+    execution_target: str            # "local" or "remote"
+    node_id: str | None              # Remote node UUID
+    node_name: str | None            # Human-readable name
+    hardware_profile: dict | None    # {gpu_summary, vram_total_gb, ...}
+    metrics: dict                    # {latency_ms, throughput_tok_s, tokens}
+    raw_output: str | None           # Error message if failed
+    created_at: datetime
+    tags: list[str]                  # ["remote", "aibench", "mdns"]
+```
+
+**Query leaderboard:**
+```python
+from shared_state import get_shared_state
+
+shared = await get_shared_state()
+leaderboard = await shared.get_benchmark_leaderboard(
+    benchmark_name="inference_latency",
+    execution_target="remote",
+    metric="throughput_tok_s",
+    limit=10
+)
+```
+
+### Router LAN API Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/lan/status` | GET | LAN configuration status |
+| `/lan/config` | POST | Update LAN config (requires token) |
+| `/lan/token` | POST | Create API token |
+| `/lan/tokens` | GET | List all tokens |
+| `/lan/tokens/{id}` | DELETE | Revoke token |
+| `/lan/remote-nodes` | POST/GET | Add/list remote nodes |
+| `/lan/remote-nodes/{id}` | GET/DELETE | Get/delete remote node |
+| `/lan/remote-nodes/{id}/health-check` | POST | Trigger health check |
+
+**Authentication**: All LAN endpoints require `X-API-Key` header (except loopback).
+
+---
+
 ## Key Features Implemented
 
 | Feature | Status | Details |
@@ -166,6 +331,10 @@ curl -s http://127.0.0.1:1235/v1/chat/completions \
 | **Air-Gap Firewall** | ⏳ | nftables rules in `systemd/ai-swarm.nft` (requires sudo) |
 | **Native Desktop App** | ✅ | pywebview GUI with fixed JS init race condition |
 | **CLI Wrapper** | ✅ | `ai-swarm-engine` in `~/.local/bin` + desktop shortcut |
+| **mDNS Discovery** | ✅ | Zeroconf service discovery for LAN nodes |
+| **Remote Node Manager** | ✅ | Health monitoring, benchmarking, node selection |
+| **Benchmark Attribution** | ✅ | Full hardware/metrics tagging in shared state |
+| **Network Dashboard Panel** | ✅ | Discovered nodes, remote nodes, leaderboard, tokens |
 
 ---
 
@@ -261,6 +430,20 @@ circuit_breakers:
   repetition_threshold: 0.15
   tdp_limit_watts: 70    # RTX 3050 TDP
   temp_limit_celsius: 83
+
+# LAN Networking (NEW)
+lan:
+  enabled: true
+  mdns_enabled: true
+  port: 1235
+  mdns_service_name: "ai-swarm-engine"
+  controller_host: "auto"
+  allowed_networks:
+    - "100.64.0.0/10"    # Tailscale CGNAT
+    - "192.168.0.0/16"   # Local LAN
+    - "10.0.0.0/8"       # Private networks
+  remote_node_timeout_sec: 10
+  api_token: ""          # Auto-generated on first token creation
 ```
 
 ---
@@ -375,6 +558,32 @@ POST /router/prewarm/{model}          # Manual prewarm
 GET  /router/circuit-breakers         # Circuit breaker status
 ```
 
+### LAN Management — Port 1235 (requires X-API-Key)
+```
+GET  /lan/status                      # LAN config status
+POST /lan/config                      # Update LAN config
+POST /lan/token                       # Create API token
+GET  /lan/tokens                      # List tokens
+DELETE /lan/tokens/{id}               # Revoke token
+POST /lan/remote-nodes                # Add remote node
+GET  /lan/remote-nodes                # List remote nodes
+GET  /lan/remote-nodes/{id}           # Get remote node
+DELETE /lan/remote-nodes/{id}         # Delete remote node
+POST /lan/remote-nodes/{id}/health-check  # Trigger health check
+```
+
+### Dashboard API — Port 8081
+```
+GET  /api/discovered                  # mDNS discovered nodes
+GET  /api/remote/nodes                # Managed remote nodes
+GET  /api/remote/nodes/{id}           # Specific remote node
+POST /api/remote/nodes/{id}/benchmark # Benchmark node
+POST /api/remote/benchmark-all        # Benchmark all online
+GET  /api/remote/benchmarks           # Benchmark history
+GET  /api/benchmarks/leaderboard      # Leaderboard from shared_state
+WS   /ws                              # WebSocket real-time updates
+```
+
 ### MCP Server (Worker Nodes) — Port 8080
 ```
 GET  /health                          # Health check
@@ -411,6 +620,8 @@ ai-swarm-engine/
 ├── shared_state.py             # SQLite artifact store (WAL mode)
 ├── circuit_breaker.py          # Runaway protection
 ├── config.py                   # Config models (Pydantic)
+├── mdns_discovery.py           # mDNS/Zeroconf discovery (NEW)
+├── remote_manager.py           # Remote node manager (NEW)
 ├── native_dialogs.py           # File picker dialogs
 ├── launch-swarm.sh             # Terminal launcher script
 ├── install_ubuntu.sh           # Installer (CLI + desktop entry)
@@ -427,6 +638,8 @@ ai-swarm-engine/
 │   ├── code-review.yaml
 │   ├── judge-consensus.yaml
 │   └── research-analysis.yaml
+├── dashboard.html              # Web dashboard (Tactile Cyber-Industrial theme)
+├── command_deck.py             # Dashboard backend (FastAPI + WebSocket)
 └── data/                       # SQLite DB (auto-created, WAL mode)
     └── swarm_state.db
 ```
@@ -465,6 +678,8 @@ sudo systemctl enable --now ai-swarm-mcp@gpu1
 | ImportError: gi | `python -c "import gi"` | Venv created with `--system-site-packages` |
 | Model thrashing | Router logs frequent mutex | Increase `vram_safety_margin_gb` |
 | High latency | Monitor p99 >500ms | Check thermal, enable prewarm |
+| mDNS not discovering | `systemctl status avahi-daemon` | Install/start avahi-daemon |
+| Remote node offline | Check `/lan/remote-nodes/{id}/health-check` | Verify firewall, API token, network |
 
 ---
 
@@ -488,6 +703,35 @@ lms server start --host 127.0.0.1 --port 1234
 # Router discovers via localhost
 export AI_SWARM_OFFLINE=1
 ```
+
+---
+
+## Screenshots
+
+### Web Dashboard - Main View
+![Dashboard Main](docs/images/dashboard-main.png)
+
+*Main dashboard showing VRAM pool gauge, throughput sparkline, mesh topology, and hardware cards for each GPU.*
+
+### Web Dashboard - Network & LAN Panel
+![Network Panel](docs/images/network-panel.png)
+
+*Network tab with LAN Discovery status, Discovered Nodes table, Remote Compute Nodes with VRAM bars, Benchmark Leaderboard, and Authentication Token management.*
+
+### Web Dashboard - Benchmark Leaderboard
+![Leaderboard](docs/images/leaderboard.png)
+
+*Benchmark leaderboard showing remote node performance ranked by throughput (tok/s) with latency, VRAM, and hardware details.*
+
+### Native Desktop App
+![Desktop App](docs/images/desktop-app.png)
+
+*Native pywebview GUI application with the same Tactical Cyber-Industrial design system.*
+
+### Mesh Topology Visualization
+![Topology](docs/images/topology.png)
+
+*Live mesh topology canvas showing controller (lavender) and worker (olive) nodes with animated routing edges.*
 
 ---
 
