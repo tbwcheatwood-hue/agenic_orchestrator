@@ -94,6 +94,33 @@ class ControllerConfig(BaseModel):
         return int(self.bind.split(":")[1])
 
 
+class LANConfig(BaseModel):
+    """LAN networking configuration."""
+    enabled: bool = False
+    port: int = 1234
+    bind_address: str = "0.0.0.0"  # Only used when enabled=True
+    api_token: str | None = None
+    mdns_enabled: bool = True
+    mdns_service_name: str = "_aibench._tcp.local."
+    discovery_interval_sec: int = 30
+    remote_node_timeout_sec: int = 10
+    health_check_interval_sec: int = 60
+
+
+class RemoteNodeConfig(BaseModel):
+    """Remote inference node configuration."""
+    id: str
+    name: str
+    url: str
+    node_type: Literal["ollama", "lmstudio", "llamacpp", "aibench", "custom"] = "custom"
+    auth_token: str | None = None
+    hardware_profile: dict | None = None
+    enabled: bool = True
+    added_at: str | None = None
+    last_seen: str | None = None
+    status: Literal["online", "offline", "unknown"] = "unknown"
+
+
 class Config(BaseModel):
     controller: ControllerConfig = Field(default_factory=ControllerConfig)
     nodes: list[NodeConfig] = Field(default_factory=list)
@@ -102,6 +129,8 @@ class Config(BaseModel):
     telemetry: TelemetryConfig = Field(default_factory=TelemetryConfig)
     shared_state: SharedStateConfig = Field(default_factory=SharedStateConfig)
     circuit_breakers: CircuitBreakerConfig = Field(default_factory=CircuitBreakerConfig)
+    lan: LANConfig = Field(default_factory=LANConfig)
+    remote_nodes: list[RemoteNodeConfig] = Field(default_factory=list)
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> Config:
@@ -138,8 +167,16 @@ class Config(BaseModel):
         candidates = [n for n in self.nodes if model in n.models and n.id not in exclude]
         if not candidates:
             return None
-        # Prefer node with most free VRAM, coolest temp (telemetry will update)
-        return min(candidates, key=lambda n: n.id)  # placeholder - telemetry enhances this
+        return min(candidates, key=lambda n: n.id)
+
+    def get_remote_node(self, node_id: str) -> RemoteNodeConfig | None:
+        for node in self.remote_nodes:
+            if node.id == node_id:
+                return node
+        return None
+
+    def get_enabled_remote_nodes(self) -> list[RemoteNodeConfig]:
+        return [n for n in self.remote_nodes if n.enabled]
 
 
 # Global config instance

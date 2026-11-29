@@ -57,3 +57,16 @@ circuit_breakers:
   repetition_threshold: 0.15
   tdp_limit_watts: 70
   temp_limit_celsius: 83
+
+lan:
+  enabled: false
+  port: 1234
+  bind_address: "0.0.0.0"
+  api_token: null
+  mdns_enabled: true
+  mdns_service_name: "_aibench._tcp.local."
+  discovery_interval_sec: 30
+  remote_node_timeout_sec: 10
+  health_check_interval_sec: 60
+
+remote_nodes: []

@@ -30,6 +30,23 @@ from config import get_config, NodeConfig, GPUConfig
 from router import Router
 from telemetry import TelemetryAggregator, NodeMetrics, GPUMetrics, get_telemetry
 
+try:
+    from mdns_discovery import MDNSDiscovery, start_discovery, stop_discovery, get_discovery
+except ImportError:
+    MDNSDiscovery = None
+    start_discovery = None
+    stop_discovery = None
+    get_discovery = None
+
+try:
+    from remote_manager import RemoteNodeManager, start_remote_manager, stop_remote_manager, get_remote_manager, BenchmarkResult
+except ImportError:
+    RemoteNodeManager = None
+    start_remote_manager = None
+    stop_remote_manager = None
+    get_remote_manager = None
+    BenchmarkResult = None
+
 logger = logging.getLogger(__name__)
 
 
@@ -66,6 +83,11 @@ class CommandDeckDashboard:
         self._raw_logs: List[Dict[str, Any]] = []
         self._max_events = 200
         self._max_logs = 500
+        # mDNS discovery
+        self._discovery: Optional[MDNSDiscovery] = None
+        self.discovered_nodes: List[Dict[str, Any]] = []
+        # Remote node manager
+        self._remote_manager: Optional[RemoteNodeManager] = None
         self._setup_routes()
 
     def _setup_routes(self):
@@ -81,6 +103,70 @@ class CommandDeckDashboard:
                 "clients": len(self._clients),
                 "router_connected": self.router is not None,
             }
+
+        @self.app.get("/api/discovered")
+        async def get_discovered():
+            """Get discovered nodes from mDNS."""
+            return {"discovered": self.discovered_nodes}
+
+        # Remote node management endpoints
+        @self.app.get("/api/remote/nodes")
+        async def get_remote_nodes():
+            """Get all remote nodes with their status."""
+            if self._remote_manager:
+                return {"nodes": [n.to_dict() for n in self._remote_manager.get_all_nodes()]}
+            return {"nodes": []}
+
+        @self.app.get("/api/remote/nodes/{node_id}")
+        async def get_remote_node(node_id: str):
+            """Get a specific remote node."""
+            if self._remote_manager:
+                node = self._remote_manager.get_node(node_id)
+                if node:
+                    return node.to_dict()
+            return {"error": "Node not found"}, 404
+
+        @self.app.post("/api/remote/nodes/{node_id}/benchmark")
+        async def benchmark_remote_node(node_id: str, model: str = None):
+            """Run a benchmark on a remote node."""
+            if self._remote_manager:
+                result = await self._remote_manager.benchmark_node(node_id, model)
+                return result.to_dict()
+            return {"error": "Remote manager not available"}, 503
+
+        @self.app.post("/api/remote/benchmark-all")
+        async def benchmark_all_remote(model: str = None):
+            """Benchmark all online remote nodes."""
+            if self._remote_manager:
+                results = await self._remote_manager.benchmark_all_online(model)
+                return {"results": [r.to_dict() for r in results]}
+            return {"error": "Remote manager not available"}, 503
+
+        @self.app.get("/api/remote/benchmarks")
+        async def get_benchmark_history(node_id: str = None, limit: int = 50):
+            """Get benchmark history."""
+            if self._remote_manager:
+                results = self._remote_manager.get_benchmark_history(node_id, limit)
+                return {"results": [r.to_dict() for r in results]}
+            return {"results": []}
+
+        @self.app.get("/api/benchmarks/leaderboard")
+        async def get_benchmark_leaderboard(benchmark_name: str = "inference_latency", execution_target: str = "remote", metric: str = "throughput_tok_s", limit: int = 10):
+            """Get benchmark leaderboard from shared_state."""
+            try:
+                from shared_state import get_shared_state
+                shared_state = await get_shared_state()
+                if shared_state:
+                    results = await shared_state.get_benchmark_leaderboard(
+                        benchmark_name=benchmark_name,
+                        execution_target=execution_target,
+                        metric=metric,
+                        limit=limit,
+                    )
+                    return {"results": [r.__dict__ for r in results]}
+            except Exception as e:
+                logger.error(f"Error getting leaderboard: {e}")
+            return {"results": [], "error": str(e)}
 
         @self.app.websocket("/ws")
         async def websocket_endpoint(ws: WebSocket):
@@ -175,6 +261,56 @@ class CommandDeckDashboard:
         self.router = router
         self._running = True
 
+        # Start mDNS discovery if LAN mode is enabled
+        config = get_config()
+        if config.lan.enabled and config.lan.mdns_enabled and MDNSDiscovery and start_discovery:
+            try:
+                # Build hardware summary
+                gpu_summary = None
+                backends = []
+                if self.telemetry:
+                    for node in config.nodes:
+                        metrics = self.telemetry.get_metrics(node.id)
+                        if metrics:
+                            for gpu in node.gpus:
+                                gm = metrics.gpus.get(gpu.id)
+                                if gm:
+                                    if gpu_summary is None:
+                                        gpu_summary = f"{gm.name}:{gm.memory_total_gb:.1f}GB"
+                                    else:
+                                        gpu_summary += f", {gm.name}:{gm.memory_total_gb:.1f}GB"
+                            backends = list(set(metrics.loaded_models))
+
+                self._discovery = await start_discovery(
+                    service_name=config.lan.mdns_service_name,
+                    port=config.lan.port,
+                    node_name=config.controller.host,  # Use hostname
+                    node_type="aibench",
+                    hardware_summary=gpu_summary,
+                    backends=backends,
+                    version="1.0.0",
+                )
+                
+                # Register callback to update discovered nodes
+                if self._discovery:
+                    self._discovery.add_callback(self._on_node_discovered)
+                    logger.info("mDNS discovery started")
+            except Exception as e:
+                logger.warning(f"Failed to start mDNS discovery: {e}")
+
+        # Start remote node manager if LAN mode is enabled
+        if config.lan.enabled and RemoteNodeManager and start_remote_manager:
+            try:
+                self._remote_manager = await start_remote_manager(api_token=config.lan.api_token)
+                # Set up callbacks to update dashboard
+                self._remote_manager.set_callbacks(
+                    on_node_update=self._on_remote_node_update,
+                    on_benchmark_complete=self._on_benchmark_complete,
+                )
+                logger.info("Remote node manager started")
+            except Exception as e:
+                logger.warning(f"Failed to start remote node manager: {e}")
+
         # Start broadcast loop
         self._broadcast_task = asyncio.create_task(self._broadcast_loop())
 
@@ -189,9 +325,35 @@ class CommandDeckDashboard:
         server = uvicorn.Server(config)
         await server.serve()
 
+    def _on_remote_node_update(self, node):
+        """Callback for remote node state updates."""
+        # Update discovered nodes list with remote manager data
+        if self._remote_manager:
+            self.discovered_nodes = [n.to_dict() for n in self._remote_manager.get_all_nodes()]
+
+    def _on_benchmark_complete(self, result):
+        """Callback for benchmark completion."""
+        # Could trigger a dashboard update or notification
+        logger.info(f"Benchmark complete for {result.node_id}: {result.throughput_tok_s:.1f} tok/s")
+
     async def stop(self):
         """Stop the dashboard server."""
         self._running = False
+        
+        # Stop mDNS discovery
+        if self._discovery and stop_discovery:
+            try:
+                await stop_discovery()
+            except Exception as e:
+                logger.warning(f"Error stopping mDNS discovery: {e}")
+        
+        # Stop remote node manager
+        if self._remote_manager and stop_remote_manager:
+            try:
+                await stop_remote_manager()
+            except Exception as e:
+                logger.warning(f"Error stopping remote node manager: {e}")
+        
         if self._broadcast_task:
             self._broadcast_task.cancel()
             try:
@@ -282,6 +444,16 @@ class CommandDeckDashboard:
             "routing": routing_data,
             "events": [asdict(e) for e in self._routing_events[-50:]],
             "logs": self._raw_logs[-100:],
+            "discovered": self.discovered_nodes,
+            "remote_nodes": [n.to_dict() for n in self._remote_manager.get_all_nodes()] if self._remote_manager else [],
+            "lan_config": {
+                "enabled": config.lan.enabled,
+                "mdns_enabled": config.lan.mdns_enabled,
+                "port": config.lan.port,
+                "mdns_service_name": config.lan.mdns_service_name,
+                "controller_host": config.lan.controller_host,
+                "allowed_networks": config.lan.allowed_networks,
+            },
         }
 
     # ASGI callable interface - allows direct uvicorn usage

@@ -300,6 +300,70 @@ body {
 .tooltip-content .row { display: flex; justify-content: space-between; gap: 16px; margin: 2px 0; }
 .tooltip-content .row span:last-child { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
+/* ===== NETWORK & LAN PANEL ===== */
+.network-panel { display: flex; flex-direction: column; gap: 16px; }
+.network-section { background: rgba(0,0,0,0.25); border: 1px solid rgba(var(--border-copper), 0.2); border-radius: var(--radius-card); padding: 12px; }
+.section-title { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-secondary); margin-bottom: 10px; }
+.section-title .accent { color: var(--accent-lavender-bright); }
+
+.network-status-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.status-item { display: flex; flex-direction: column; gap: 4px; }
+.status-label { font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.status-value { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.status-value.enabled { color: var(--accent-olive-bright); }
+.status-value.disabled { color: var(--accent-crimson); }
+.status-value.accent { color: var(--accent-lavender-bright); }
+
+.network-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.network-table th { text-align: left; padding: 8px 10px; font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; border-bottom: 1px solid rgba(var(--border-copper), 0.2); font-weight: 600; }
+.network-table td { padding: 10px; border-bottom: 1px solid rgba(var(--border-copper), 0.1); vertical-align: middle; }
+.network-table tr:last-child td { border-bottom: none; }
+.network-table tr:hover td { background: rgba(var(--border-copper), 0.03); }
+.node-name { font-weight: 500; color: var(--text-primary); }
+
+.config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.config-item { display: flex; flex-direction: column; gap: 6px; }
+.config-item label { font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.config-item input, .config-item textarea { background: rgba(0,0,0,0.4); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: var(--radius-tight); padding: 8px 10px; color: var(--text-primary); font-family: inherit; font-size: 11px; }
+.config-item input:disabled, .config-item textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+.config-hint { font-size: 9px; color: var(--text-muted); }
+
+.badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 12px; font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.badge-accent { background: rgba(var(--accent-lavender), 0.15); color: var(--accent-lavender-bright); border: 1px solid rgba(var(--accent-lavender), 0.3); }
+.badge-muted { background: rgba(var(--text-muted), 0.15); color: var(--text-muted); border: 1px solid rgba(var(--text-muted), 0.3); }
+
+.token-controls { display: flex; gap: 8px; margin-bottom: 12px; }
+.tokens-list { display: flex; flex-direction: column; gap: 8px; }
+.token-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; background: rgba(0,0,0,0.3); border: 1px solid rgba(var(--border-copper), 0.2); border-radius: var(--radius-tight); }
+.token-info { flex: 1; min-width: 0; }
+.token-value { font-size: 11px; background: rgba(0,0,0,0.4); padding: 4px 8px; border-radius: 4px; border: 1px solid rgba(var(--border-copper), 0.2); word-break: break-all; }
+.token-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 10px; color: var(--text-muted); }
+.token-meta .active { color: var(--accent-olive-bright); }
+.token-meta .revoked { color: var(--accent-crimson); }
+.token-actions { flex-shrink: 0; }
+
+.remote-controls { display: flex; gap: 8px; margin-bottom: 12px; }
+.leaderboard-controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.config-select { background: rgba(0,0,0,0.4); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: var(--radius-tight); padding: 6px 10px; color: var(--text-primary); font-family: inherit; font-size: 11px; min-width: 160px; }
+.status-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 12px; font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.status-badge.online { background: rgba(var(--accent-olive), 0.15); color: var(--accent-olive-bright); border: 1px solid rgba(var(--accent-olive), 0.3); }
+.status-badge.offline { background: rgba(var(--text-muted), 0.15); color: var(--text-muted); border: 1px solid rgba(var(--text-muted), 0.3); }
+.vram-mini-bar { display: inline-block; width: 80px; height: 6px; background: rgba(0,0,0,0.4); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: 3px; overflow: hidden; margin-right: 8px; vertical-align: middle; }
+.vram-mini-fill { height: 100%; background: linear-gradient(90deg, var(--accent-olive), var(--accent-lavender)); border-radius: 2px; transition: width var(--transition-med); }
+.remote-actions { display: flex; gap: 6px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 16px; border: none; border-radius: var(--radius-tight); font-family: inherit; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; transition: all var(--transition-fast); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: linear-gradient(180deg, var(--accent-olive), #6b7d5e); color: var(--bg-canvas); border: 1px solid rgba(var(--accent-olive-bright), 0.3); box-shadow: 0 2px 8px rgba(var(--accent-olive), 0.3); }
+.btn-primary:hover:not(:disabled) { background: linear-gradient(180deg, var(--accent-olive-bright), var(--accent-olive)); box-shadow: 0 2px 12px rgba(var(--accent-olive), 0.4); }
+.btn-secondary { background: rgba(var(--border-copper), 0.2); color: var(--text-primary); border: 1px solid rgba(var(--border-copper), 0.4); }
+.btn-secondary:hover:not(:disabled) { background: rgba(var(--border-copper), 0.35); border-color: rgba(var(--border-copper-bright), 0.6); }
+.btn-danger { background: linear-gradient(180deg, var(--accent-crimson), #b91c1c); color: white; border: 1px solid rgba(var(--accent-crimson), 0.4); box-shadow: 0 2px 8px rgba(var(--accent-crimson), 0.3); }
+.btn-danger:hover:not(:disabled) { background: linear-gradient(180deg, #ef4444, var(--accent-crimson)); box-shadow: 0 2px 12px rgba(var(--accent-crimson), 0.4); }
+.btn-sm { padding: 6px 12px; font-size: 10px; }
+
+.empty-state.error { color: var(--accent-crimson); }
+
 /* ===== CONNECTION STATUS INDICATOR ===== */
 .conn-status { display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(0,0,0,0.3); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: 20px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
 .conn-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-crimson); box-shadow: 0 0 6px var(--accent-crimson); }
@@ -384,10 +448,14 @@ body {
       <button class="drawer-tab" data-panel="logs" id="tabLogs">
         Raw Logs <span class="count" id="logCount">0</span>
       </button>
+      <button class="drawer-tab" data-panel="network" id="tabNetwork">
+        Network <span class="count" id="networkCount">0</span>
+      </button>
     </div>
     <div class="drawer-content">
       <div class="drawer-panel active" id="panelEvents" role="log" aria-live="polite" aria-label="Routing Events"></div>
       <div class="drawer-panel" id="panelLogs" role="log" aria-live="polite" aria-label="Raw Logs"></div>
+      <div class="drawer-panel" id="panelNetwork" role="region" aria-label="Network & LAN Settings"></div>
     </div>
   </aside>
 </div>
@@ -757,6 +825,447 @@ function renderLogs() {
   $('#logCount').textContent = state.logs.length;
 }
 
+// ===== NETWORK & LAN PANEL =====
+function renderNetwork() {
+  const panel = $('#panelNetwork');
+  const discovered = state.discovered || [];
+  const config = state.lan_config || {};
+  const remoteNodes = state.remote_nodes || [];
+  
+  panel.innerHTML = `
+    <div class="network-panel">
+      <!-- LAN Status Header -->
+      <div class="network-section">
+        <h3 class="section-title">LAN Discovery <span class="accent">◆</span></h3>
+        <div class="network-status-row">
+          <div class="status-item">
+            <span class="status-label">mDNS</span>
+            <span class="status-value ${config.mdns_enabled ? 'enabled' : 'disabled'}">${config.mdns_enabled ? 'Enabled' : 'Disabled'}</span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Port</span>
+            <span class="status-value tabular">${config.port || '—'}</span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Service</span>
+            <span class="status-value">${config.mdns_service_name || '—'}</span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Discovered</span>
+            <span class="status-value tabular accent" id="discoveredCount">${discovered.length}</span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Remote Nodes</span>
+            <span class="status-value tabular accent" id="remoteCount">${remoteNodes.length}</span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Online</span>
+            <span class="status-value tabular" id="remoteOnlineCount">${remoteNodes.filter(n => n.online).length}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Discovered Nodes Table -->
+      <div class="network-section">
+        <h3 class="section-title">Discovered Nodes (mDNS) <span class="accent">◆</span></h3>
+        ${discovered.length === 0 ? `
+          <div class="empty-state">No nodes discovered. Ensure mDNS is enabled on remote nodes.</div>
+        ` : `
+          <table class="network-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Host:Port</th>
+                <th>Hardware</th>
+                <th>Backends</th>
+                <th>Version</th>
+                <th>Source</th>
+                <th>Last Seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${discovered.map(node => `
+                <tr>
+                  <td class="node-name">${node.name}</td>
+                  <td><span class="badge ${node.node_type === 'aibench' ? 'badge-accent' : 'badge-muted'}">${node.node_type}</span></td>
+                  <td class="tabular">${node.host}:${node.port}</td>
+                  <td>${node.gpu_summary || '—'}</td>
+                  <td>${node.backends?.join(', ') || '—'}</td>
+                  <td class="tabular">${node.version || '—'}</td>
+                  <td><span class="badge badge-muted">${node.source || 'mdns'}</span></td>
+                  <td class="tabular">${node.last_seen ? new Date(node.last_seen).toLocaleTimeString() : '—'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `}
+      </div>
+
+      <!-- Remote Compute Nodes -->
+      <div class="network-section">
+        <h3 class="section-title">Remote Compute Nodes <span class="accent">◆</span></h3>
+        <div class="remote-controls">
+          <button class="btn btn-primary" id="benchmarkAllBtn">Benchmark All Online</button>
+          <button class="btn btn-secondary" id="refreshRemoteBtn">Refresh Status</button>
+        </div>
+        ${remoteNodes.length === 0 ? `
+          <div class="empty-state">No remote nodes configured. Nodes appear here after mDNS discovery.</div>
+        ` : `
+          <table class="network-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Host:Port</th>
+                <th>VRAM</th>
+                <th>Models</th>
+                <th>Latency</th>
+                <th>Benchmark</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${remoteNodes.map(node => `
+                <tr data-node-id="${node.id}">
+                  <td class="node-name">${node.name}</td>
+                  <td>
+                    <span class="status-badge ${node.online ? 'online' : 'offline'}">
+                      ${node.online ? '● Online' : '○ Offline'}
+                    </span>
+                  </td>
+                  <td class="tabular">${node.host}:${node.port}</td>
+                  <td>
+                    <div class="vram-mini-bar">
+                      <div class="vram-mini-fill" style="width: ${node.vram_usage_pct || 0}%"></div>
+                    </div>
+                    <span class="tabular">${fmt(node.vram_used_gb, 1)} / ${fmt(node.vram_total_gb, 1)} GB</span>
+                  </td>
+                  <td>${node.loaded_models?.join(', ') || '—'}</td>
+                  <td class="tabular">${node.last_ping_ms > 0 ? fmt(node.last_ping_ms, 0) + 'ms' : '—'}</td>
+                  <td class="tabular">${node.benchmark_score > 0 ? fmt(node.benchmark_score, 1) + ' tok/s' : '—'}</td>
+                  <td>
+                    <div class="remote-actions">
+                      ${node.online ? `
+                        <button class="btn btn-sm btn-primary" onclick="benchmarkNode('${node.id}')">Benchmark</button>
+                        <button class="btn btn-sm btn-secondary" onclick="checkNode('${node.id}')">Check</button>
+                      ` : `
+                        <button class="btn btn-sm btn-secondary" disabled>Offline</button>
+                      `}
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `}
+      </div>
+
+      <!-- Benchmark Leaderboard -->
+      <div class="network-section">
+        <h3 class="section-title">Benchmark Leaderboard <span class="accent">◆</span></h3>
+        <div class="leaderboard-controls">
+          <select id="leaderboardBenchmark" class="config-select">
+            <option value="inference_latency">Inference Latency</option>
+            <option value="throughput">Throughput</option>
+            <option value="model_load">Model Load Time</option>
+          </select>
+          <select id="leaderboardTarget" class="config-select">
+            <option value="remote">Remote Nodes</option>
+            <option value="local">Local</option>
+          </select>
+          <button class="btn btn-secondary" id="refreshLeaderboardBtn">Refresh</button>
+        </div>
+        <div id="leaderboardContent">
+          <div class="empty-state">Click Refresh to load leaderboard</div>
+        </div>
+      </div>
+
+      <!-- LAN Configuration -->
+      <div class="network-section">
+        <h3 class="section-title">LAN Configuration <span class="accent">◆</span></h3>
+        <div class="config-grid">
+          <div class="config-item">
+            <label for="lanEnabled">LAN Enabled</label>
+            <input type="checkbox" id="lanEnabled" ${config.enabled ? 'checked' : ''} disabled>
+            <span class="config-hint">Requires restart to change</span>
+          </div>
+          <div class="config-item">
+            <label for="mdnsEnabled">mDNS Discovery</label>
+            <input type="checkbox" id="mdnsEnabled" ${config.mdns_enabled ? 'checked' : ''} disabled>
+            <span class="config-hint">Requires restart to change</span>
+          </div>
+          <div class="config-item">
+            <label for="lanPort">LAN Port</label>
+            <input type="number" id="lanPort" value="${config.port || 1235}" disabled class="tabular">
+          </div>
+          <div class="config-item">
+            <label for="serviceName">mDNS Service Name</label>
+            <input type="text" id="serviceName" value="${config.mdns_service_name || 'ai-swarm-engine'}" disabled>
+          </div>
+          <div class="config-item">
+            <label for="controllerHost">Controller Host</label>
+            <input type="text" id="controllerHost" value="${config.controller_host || 'auto'}" disabled>
+          </div>
+          <div class="config-item">
+            <label for="allowedNetworks">Allowed Networks (CIDR)</label>
+            <textarea id="allowedNetworks" disabled rows="3">${(config.allowed_networks || []).join('\n')}</textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Authentication Tokens -->
+      <div class="network-section">
+        <h3 class="section-title">Authentication Tokens <span class="accent">◆</span></h3>
+        <div class="token-controls">
+          <button class="btn btn-primary" id="generateTokenBtn">Generate Token</button>
+          <button class="btn btn-secondary" id="refreshTokensBtn">Refresh</button>
+        </div>
+        <div id="tokensList" class="tokens-list">
+          <div class="empty-state">Loading tokens...</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Add event listeners for network panel
+  $('#generateTokenBtn')?.addEventListener('click', () => generateAuthToken());
+  $('#refreshTokensBtn')?.addEventListener('click', () => loadAuthTokens());
+  $('#benchmarkAllBtn')?.addEventListener('click', () => benchmarkAllNodes());
+  $('#refreshRemoteBtn')?.addEventListener('click', () => refreshRemoteNodes());
+  $('#refreshLeaderboardBtn')?.addEventListener('click', () => loadLeaderboard());
+  $('#leaderboardBenchmark')?.addEventListener('change', () => loadLeaderboard());
+  $('#leaderboardTarget')?.addEventListener('change', () => loadLeaderboard());
+  
+  // Load tokens initially
+  loadAuthTokens();
+}
+
+// ===== NETWORK API CALLS =====
+async function loadAuthTokens() {
+  const listEl = $('#tokensList');
+  try {
+    const res = await fetch('/lan/tokens');
+    if (res.ok) {
+      const data = await res.json();
+      renderTokensList(data || []);
+    } else {
+      listEl.innerHTML = '<div class="empty-state error">Failed to load tokens</div>';
+    }
+  } catch (e) {
+    listEl.innerHTML = '<div class="empty-state error">Error loading tokens</div>';
+  }
+}
+
+function renderTokensList(tokens) {
+  const listEl = $('#tokensList');
+  if (!tokens || tokens.length === 0) {
+    listEl.innerHTML = '<div class="empty-state">No tokens generated yet</div>';
+    return;
+  }
+  
+  listEl.innerHTML = tokens.map(token => `
+    <div class="token-row">
+      <div class="token-info">
+        <code class="token-value tabular">${token.token}</code>
+        <div class="token-meta">
+          <span class="tabular">Created: ${token.created_at ? new Date(token.created_at).toLocaleString() : '—'}</span>
+          <span>Expires: ${token.expires_at ? new Date(token.expires_at).toLocaleString() : 'Never'}</span>
+          <span class="${token.active === false || token.revoked ? 'revoked' : 'active'}">${token.active === false || token.revoked ? 'Revoked' : 'Active'}</span>
+        </div>
+      </div>
+      <div class="token-actions">
+        <button class="btn btn-sm btn-danger" onclick="revokeToken('${token.id}')">Revoke</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function generateAuthToken() {
+  const btn = $('#generateTokenBtn');
+  btn.disabled = true;
+  btn.textContent = 'Generating...';
+  
+  try {
+    const res = await fetch('/lan/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl_hours: 24 })
+    });
+    if (res.ok) {
+      await loadAuthTokens();
+    } else {
+      alert('Failed to generate token');
+    }
+  } catch (e) {
+    alert('Error generating token');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Generate Token';
+  }
+}
+
+async function revokeToken(tokenId) {
+  if (!confirm('Revoke this token?')) return;
+  
+  try {
+    const res = await fetch(`/lan/tokens/${encodeURIComponent(tokenId)}`, {
+      method: 'DELETE'
+    });
+    if (res.ok) {
+      await loadAuthTokens();
+    } else {
+      alert('Failed to revoke token');
+    }
+  } catch (e) {
+    alert('Error revoking token');
+  }
+}
+
+// ===== REMOTE NODE MANAGEMENT =====
+async function benchmarkNode(nodeId) {
+  const row = document.querySelector(`tr[data-node-id="${nodeId}"]`);
+  const btn = row?.querySelector('.btn-primary');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Benchmarking...';
+  }
+  
+  try {
+    const res = await fetch(`/api/remote/nodes/${nodeId}/benchmark`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    if (res.ok) {
+      const result = await res.json();
+      alert(`Benchmark complete: ${result.throughput_tok_s?.toFixed(1) || 'N/A'} tok/s, ${result.latency_ms?.toFixed(0) || 'N/A'}ms`);
+      // Refresh will happen via WebSocket update
+    } else {
+      alert('Benchmark failed');
+    }
+  } catch (e) {
+    alert('Error running benchmark');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Benchmark';
+    }
+  }
+}
+
+async function checkNode(nodeId) {
+  try {
+    const res = await fetch(`/api/remote/nodes/${nodeId}`);
+    if (res.ok) {
+      const node = await res.json();
+      alert(`Node ${node.name}: ${node.online ? 'Online' : 'Offline'}, Ping: ${node.last_ping_ms?.toFixed(0) || 'N/A'}ms`);
+    }
+  } catch (e) {
+    alert('Error checking node');
+  }
+}
+
+async function benchmarkAllNodes() {
+  const btn = $('#benchmarkAllBtn');
+  btn.disabled = true;
+  btn.textContent = 'Benchmarking...';
+  
+  try {
+    const res = await fetch('/api/remote/benchmark-all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const results = data.results || [];
+      const success = results.filter(r => r.success).length;
+      alert(`Benchmarked ${results.length} nodes (${success} successful)`);
+    } else {
+      alert('Benchmark failed');
+    }
+  } catch (e) {
+    alert('Error running benchmarks');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Benchmark All Online';
+  }
+}
+
+async function refreshRemoteNodes() {
+  // Trigger a refresh by re-fetching from the API
+  try {
+    const res = await fetch('/api/remote/nodes');
+    if (res.ok) {
+      const data = await res.json();
+      state.remote_nodes = data.nodes || [];
+      renderNetwork(); // Re-render to show updated data
+    }
+  } catch (e) {
+    console.error('Error refreshing remote nodes:', e);
+  }
+}
+
+// ===== BENCHMARK LEADERBOARD =====
+async function loadLeaderboard() {
+  const contentEl = $('#leaderboardContent');
+  const benchmark = $('#leaderboardBenchmark').value;
+  const target = $('#leaderboardTarget').value;
+  
+  contentEl.innerHTML = '<div class="empty-state">Loading leaderboard...</div>';
+  
+  try {
+    const res = await fetch(`/api/benchmarks/leaderboard?benchmark_name=${benchmark}&execution_target=${target}&metric=throughput_tok_s&limit=10`);
+    if (res.ok) {
+      const data = await res.json();
+      renderLeaderboard(data.results || [], benchmark, target);
+    } else {
+      contentEl.innerHTML = '<div class="empty-state error">Failed to load leaderboard</div>';
+    }
+  } catch (e) {
+    contentEl.innerHTML = '<div class="empty-state error">Error loading leaderboard</div>';
+  }
+}
+
+function renderLeaderboard(results, benchmark, target) {
+  const contentEl = $('#leaderboardContent');
+  
+  if (!results || results.length === 0) {
+    contentEl.innerHTML = '<div class="empty-state">No benchmark results yet. Run some benchmarks first!</div>';
+    return;
+  }
+  
+  contentEl.innerHTML = `
+    <table class="network-table">
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Node</th>
+          <th>Model</th>
+          <th>Throughput (tok/s)</th>
+          <th>Latency (ms)</th>
+          <th>VRAM</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${results.map((result, i) => `
+          <tr>
+            <td class="tabular">#${i + 1}</td>
+            <td class="node-name">${result.node_name || result.node_id || 'Unknown'}</td>
+            <td>${result.model || '—'}</td>
+            <td class="tabular">${result.metrics?.throughput_tok_s ? fmt(result.metrics.throughput_tok_s, 1) : '—'}</td>
+            <td class="tabular">${result.metrics?.latency_ms ? fmt(result.metrics.latency_ms, 0) + 'ms' : '—'}</td>
+            <td class="tabular">${result.hardware_profile?.vram_total_gb ? fmt(result.hardware_profile.vram_total_gb, 1) + 'GB' : '—'}</td>
+            <td class="tabular">${result.created_at ? new Date(result.created_at).toLocaleString() : '—'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
 // ===== HEADER GAUGES =====
 function updateHeaderGauges() {
   // VRAM Pool
@@ -780,11 +1289,16 @@ function renderAll(data) {
   state.nodes = data.nodes || [];
   state.gpus = data.gpus || [];
   state.routing = data.routing || [];
+  state.events = data.events || [];
+  state.logs = data.logs || [];
+  state.discovered = data.discovered || [];
+  state.lan_config = data.lan_config || {};
 
   updateHeaderGauges();
   renderHardware();
   renderEvents();
   renderLogs();
+  renderNetwork();
   // Topology renders via animation loop
 }
 
@@ -837,7 +1351,8 @@ $$('.drawer-tab').forEach(tab => {
     $$('.drawer-tab').forEach(t => t.classList.remove('active'));
     $$('.drawer-panel').forEach(p => p.classList.remove('active'));
     tab.classList.add('active');
-    $(`#panel${tab.dataset.panel.charAt(0).toUpperCase() + tab.dataset.panel.slice(1)}`).classList.add('active');
+    const panelName = tab.dataset.panel.charAt(0).toUpperCase() + tab.dataset.panel.slice(1);
+    $(`#panel${panelName}`).classList.add('active');
   });
 });
 
