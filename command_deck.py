@@ -152,6 +152,66 @@ class CommandDeckDashboard:
 
         @self.app.get("/api/benchmarks/leaderboard")
         async def get_benchmark_leaderboard(benchmark_name: str = "inference_latency", execution_target: str = "remote", metric: str = "throughput_tok_s", limit: int = 10):
+            try:
+                from shared_state import get_shared_state
+                shared_state = await get_shared_state()
+                results = await shared_state.get_benchmark_leaderboard(
+                    benchmark_name=benchmark_name,
+                    execution_target=execution_target,
+                    metric=metric,
+                    limit=limit,
+                )
+                return {"results": [r.__dict__ for r in results]}
+            except Exception as e:
+                return {"results": [], "error": str(e)}
+
+        # LAN token management endpoints (proxy to shared_state)
+        @self.app.get("/lan/tokens")
+        async def list_lan_tokens():
+            """List all LAN API tokens."""
+            from shared_state import get_shared_state
+            shared_state = await get_shared_state()
+            tokens = await shared_state.list_api_tokens()
+            return [
+                {
+                    "id": t.id,
+                    "token": t.token,
+                    "name": t.name,
+                    "created_at": t.created_at.isoformat(),
+                    "last_used": t.last_used.isoformat() if t.last_used else None,
+                    "expires_at": t.expires_at.isoformat() if t.expires_at else None,
+                    "active": t.active,
+                }
+                for t in tokens
+            ]
+
+        @self.app.post("/lan/token")
+        async def create_lan_token(request: dict):
+            """Create a new LAN API token."""
+            from shared_state import get_shared_state
+            shared_state = await get_shared_state()
+            name = request.get("name", "dashboard-token")
+            expires_days = request.get("ttl_hours", 24) / 24
+            token = await shared_state.create_api_token(name, int(expires_days))
+            return {
+                "id": token.id,
+                "token": token.token,
+                "name": token.name,
+                "created_at": token.created_at.isoformat(),
+                "last_used": token.last_used.isoformat() if token.last_used else None,
+                "expires_at": token.expires_at.isoformat() if token.expires_at else None,
+                "active": token.active,
+            }
+
+        @self.app.delete("/lan/tokens/{token_id}")
+        async def revoke_lan_token(token_id: str):
+            """Revoke a LAN API token."""
+            from shared_state import get_shared_state
+            shared_state = await get_shared_state()
+            success = await shared_state.revoke_api_token(token_id)
+            if success:
+                return {"ok": True, "message": "Token revoked"}
+            return {"error": "Token not found"}, 404
             """Get benchmark leaderboard from shared_state."""
             try:
                 from shared_state import get_shared_state

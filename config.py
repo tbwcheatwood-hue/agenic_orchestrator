@@ -105,6 +105,8 @@ class LANConfig(BaseModel):
     discovery_interval_sec: int = 30
     remote_node_timeout_sec: int = 10
     health_check_interval_sec: int = 60
+    controller_host: str = "auto"
+    allowed_networks: list[str] = []
 
 
 class RemoteNodeConfig(BaseModel):

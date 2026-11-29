@@ -68,5 +68,7 @@ lan:
   discovery_interval_sec: 30
   remote_node_timeout_sec: 10
   health_check_interval_sec: 60
+  controller_host: "auto"
+  allowed_networks: []
 
 remote_nodes: []
