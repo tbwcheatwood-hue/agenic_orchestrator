@@ -247,6 +247,42 @@ class JSAPI:
         except Exception as e:
             return {"error": str(e)}
 
+    # --- Health Check ---
+    def check_setup(self) -> Dict[str, Any]:
+        """Check if LM Studio is running and models are available."""
+        try:
+            # Check LM Studio
+            lm_studio_ok = False
+            models = []
+            try:
+                resp = self.api_get("/v1/models")
+                if "data" in resp:
+                    models = [m.get("id", "") for m in resp["data"]]
+                    lm_studio_ok = True
+            except Exception:
+                pass
+            
+            # Check router
+            router_ok = False
+            try:
+                resp = self.api_get("/health")
+                router_ok = resp.get("status") == "healthy"
+            except Exception:
+                pass
+            
+            return {
+                "lm_studio": {"ok": lm_studio_ok, "models": models, "url": "http://127.0.0.1:1234/v1"},
+                "router": {"ok": router_ok, "url": self.backend.base_url},
+                "overall_ok": lm_studio_ok and router_ok and len(models) > 0,
+                "errors": [] if (lm_studio_ok and router_ok and len(models) > 0) else [
+                    "LM Studio not reachable on :1234" if not lm_studio_ok else None,
+                    "Router not reachable" if not router_ok else None,
+                    "No models loaded in LM Studio" if not models else None,
+                ]
+            }
+        except Exception as e:
+            return {"error": str(e)}
+
     # --- Model Management ---
     def list_models(self) -> Dict[str, Any]:
         return self.api_get("/v1/models")
@@ -286,11 +322,21 @@ class JSAPI:
     def run_swarm(self, swarm_name: str, prompt: str) -> Dict[str, Any]:
         """Run a swarm asynchronously."""
         try:
-            # This would need proper async handling in production
-            # For now, return a placeholder
-            return {"status": "started", "message": f"Swarm {swarm_name} queued"}
+            from swarm import SwarmEngine
+            import asyncio
+            
+            async def _run():
+                engine = SwarmEngine()
+                result = await engine.run_swarm(swarm_name, prompt)
+                return {"status": "completed", "result": result}
+            
+            # Run in thread pool since pywebview calls are sync
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(asyncio.run, _run())
+                return future.result()
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": str(e), "status": "failed"}
 
     # --- Window Controls ---
     def minimize_window(self):

@@ -616,18 +616,6 @@ async def manual_prewarm(model: str, node_id: str | None = None, verified: bool 
     return {"prewarmed": len(instances)}
 
 
-@app.post("/router/prewarm/{model}")
-async def manual_prewarm(model: str, node_id: str | None = None, verified: bool = Depends(verify_api_token)):
-    if not router:
-        raise HTTPException(503, "Router not initialized")
-    instances = router._model_instances.get(model, [])
-    if node_id:
-        instances = [i for i in instances if i.node.id == node_id]
-    for inst in instances:
-        await router._prewarm_model(inst)
-    return {"prewarmed": len(instances)}
-
-
 # ===== LAN Networking Endpoints =====
 
 class LANConfigRequest(BaseModel):
