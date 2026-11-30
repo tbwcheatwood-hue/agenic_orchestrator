@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Swarm Engine</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Top Telemetry Bar -->
+    <div class="telemetry-bar" id="telemetryBar">
+        <div class="telemetry-group">
+            <span class="telemetry-label">CPU</span>
+            <span class="telemetry-value" id="cpuValue">--%</span>
+        </div>
+        <div class="telemetry-group">
+            <span class="telemetry-label">RAM</span>
+            <span class="telemetry-value" id="ramValue">--%</span>
+        </div>
+        <div id="gpuContainer"></div>
+        <div class="telemetry-group" style="margin-left: auto;">
+            <span class="telemetry-label">Backend</span>
+            <span class="telemetry-value ok" id="backendStatus">●</span>
+        </div>
+    </div>
+
+    <!-- Main Layout -->
+    <div class="app-container">
+        <!-- Navigation Rail -->
+        <nav class="nav-rail" role="navigation" aria-label="Main navigation">
+            <button class="nav-btn active" data-view="hardware" title="Hardware & Diagnostics">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            </button>
+            <button class="nav-btn" data-view="models" title="Model Discovery & Manager">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><path d="M12 22v-10M2 8.5l10 7"/></svg>
+            </button>
+            <button class="nav-btn" data-view="compatibility" title="Compatibility & Recommendations">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            </button>
+            <button class="nav-btn" data-view="benchmark" title="Benchmark Runner & Queue">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+            </button>
+            <button class="nav-btn" data-view="optimization" title="Optimization Lab">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+            <button class="nav-btn" data-view="leaderboard" title="Leaderboards & History">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+            </button>
+        </nav>
+
+        <!-- Content Area -->
+        <main class="content-area" id="contentArea">
+            <!-- View: Hardware & Diagnostics -->
+            <section class="view active" id="view-hardware">
+                <div class="panel">
+                    <div class="panel-header"><h2 class="panel-title">System Overview</h2></div>
+                    <div class="panel-body">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+                            <div class="panel" style="margin: 0;"><div class="panel-body">
+                                <div class="telemetry-label">Platform</div>
+                                <div class="telemetry-value" id="sysPlatform">--</div>
+                            </div></div>
+                            <div class="panel" style="margin: 0;"><div class="panel-body">
+                                <div class="telemetry-label">CPU Cores</div>
+                                <div class="telemetry-value" id="sysCpuCores">--</div>
+                            </div></div>
+                            <div class="panel" style="margin: 0;"><div class="panel-body">
+                                <div class="telemetry-label">CPU Usage</div>
+                                <div class="telemetry-value" id="sysCpuUsage">--%</div>
+                            </div></div>
+                            <div class="panel" style="margin: 0;"><div class="panel-body">
+                                <div class="telemetry-label">System RAM</div>
+                                <div class="telemetry-value" id="sysRam">-- / -- GB</div>
+                            </div></div>
+                            <div class="panel" style="margin: 0;"><div class="panel-body">
+                                <div class="telemetry-label">Disk Free</div>
+                                <div class="telemetry-value" id="sysDisk">-- GB</div>
+                            </div></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><h2 class="panel-title">GPU Details</h2></div>
+                    <div class="panel-body">
+                        <div id="gpuTableContainer" class="empty-state">No GPUs detected</div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><h2 class="panel-title">Backend Services</h2></div>
+                    <div class="panel-body">
+                        <table>
+                            <thead><tr><th>Service</th><th>Status</th><th>Endpoint</th><th>Models</th></tr></thead>
+                            <tbody id="servicesTable"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- View: Model Discovery & Manager -->
+            <section class="view" id="view-models">
+                <div class="panel">
+                    <div class="panel-header">
+                        <h2 class="panel-title">Model Discovery</h2>
+                        <div style="display: flex; gap: 12px; align-items: center;">
+                            <div class="search-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><input type="text" class="form-input" id="modelSearch" placeholder="Search models..."></div>
+                            <button class="btn primary" onclick="refreshModels()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> Refresh</button>
+                            <button class="btn" onclick="pickModelFolder()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Set Model Dir</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div id="modelsTableContainer">
+                            <table>
+                                <thead><tr><th>Name</th><th>Source</th><th>Size</th><th>Quantization</th><th>Status</th><th>Actions</th></tr></thead>
+                                <tbody id="modelsTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- View: Compatibility & Recommendations -->
+            <section class="view" id="view-compatibility">
+                <div class="panel">
+                    <div class="panel-header"><h2 class="panel-title">Compatibility & Recommendations</h2></div>
+                    <div class="panel-body">
+                        <div style="display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start;">
+                            <div class="panel" style="margin: 0;">
+                                <div class="panel-header"><h3 class="panel-title" style="font-size: 13px;">Priority Selector</h3></div>
+                                <div class="panel-body" style="display: flex; flex-direction: column; gap: 12px;">
+                                    <label class="form-label">Optimize For</label>
+                                    <select class="form-input form-select" id="prioritySelect">
+                                        <option value="coding">💻 Coding & Development</option>
+                                        <option value="reasoning">🧠 Reasoning & Analysis</option>
+                                        <option value="tool-calling">🔧 Tool Calling / Agents</option>
+                                        <option value="speed">⚡ Speed / Low Latency</option>
+                                        <option value="memory">💾 Memory Efficiency</option>
+                                        <option value="balanced">⚖️ Balanced</option>
+                                    </select>
+                                    <label class="form-label">Max VRAM per GPU</label>
+                                    <select class="form-input form-select" id="vramLimit">
+                                        <option value="auto">Auto-detect</option>
+                                        <option value="4">4 GB</option>
+                                        <option value="6">6 GB</option>
+                                        <option value="8">8 GB</option>
+                                        <option value="12">12 GB</option>
+                                        <option value="16">16 GB</option>
+                                        <option value="24">24 GB</option>
+                                    </select>
+                                    <button class="btn primary" onclick="computeRecommendations()">Compute Recommendations</button>
+                                </div>
+                            </div>
+                            <div id="recommendationsContainer" class="empty-state">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg>
+                                <p>Select a priority and click <strong>Compute Recommendations</strong></p>
+                                <p style="font-size: 12px; margin-top: 8px;">The engine will analyze your hardware and rank models by fit.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- View: Benchmark Runner -->
+            <section class="view" id="view-benchmark">
+                <div class="panel">
+                    <div class="panel-header"><h2 class="panel-title">Benchmark Queue</h2></div>
+                    <div class="panel-body">
+                        <div style="display: grid; grid-template-columns: 1fr 300px; gap: 24px;">
+                            <div>
+                                <div class="form-group">
+                                    <label class="form-label">Suite</label>
+                                    <select class="form-input form-select" id="benchSuite">
+                                        <option value="quick">Quick (3 prompts)</option>
+                                        <option value="standard">Standard (10 prompts)</option>
+                                        <option value="extended">Extended (30 prompts)</option>
+                                        <option value="custom">Custom</option>
+                                    </select>
+                                </div>
+                                <div id="modelSelectContainer">
+                                    <label class="form-label">Models to Benchmark</label>
+                                    <div id="benchModelList" style="display: flex; flex-wrap: wrap; gap: 8px; min-height: 40px;"></div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Concurrent Runs</label>
+                                    <input type="number" class="form-input" id="benchConcurrency" value="1" min="1" max="4" style="width: 100px;">
+                                </div>
+                                <div style="display: flex; gap: 12px; margin-top: 16px;">
+                                    <button class="btn primary" onclick="startBenchmark()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg> Start Queue</button>
+                                    <button class="btn" onclick="pauseBenchmark()" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg> Pause</button>
+                                    <button class="btn danger" onclick="cancelBenchmark()" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Cancel</button>
+                                </div>
+                            </div>
+                            <div class="panel" style="margin: 0;">
+                                <div class="panel-header"><h3 class="panel-title" style="font-size: 13px;">Live Metrics</h3></div>
+                                <div class="panel-body" style="display: flex; flex-direction: column; gap: 16px;">
+                                    <div>
+                                        <div class="progress-text"><span>Current Prompt</span><span id="benchCurrentPrompt">0 / 0</span></div>
+                                        <div class="progress-track"><div class="progress-fill" id="benchProgressOverall" style="width: 0%"></div></div>
+                                    </div>
+                                    <div>
+                                        <div class="progress-text"><span>Queue Progress</span><span id="benchQueueProgress">0%</span></div>
+                                        <div class="progress-track"><div class="progress-fill" id="benchProgressQueue" style="width: 0%"></div></div>
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;">
+                                        <div class="panel" style="margin: 0; padding: 12px; text-align: center;">
+                                            <div class="telemetry-label">TTFT</div>
+                                            <div class="telemetry-value copper" id="benchTtft">-- ms</div>
+                                        </div>
+                                        <div class="panel" style="margin: 0; padding: 12px; text-align: center;">
+                                            <div class="telemetry-label">Tokens/sec</div>
+                                            <div class="telemetry-value ok" id="benchTps">--</div>
+                                        </div>
+                                        <div class="panel" style="margin: 0; padding: 12px; text-align: center;">
+                                            <div class="telemetry-label">VRAM Peak</div>
+                                            <div class="telemetry-value" id="benchVram">-- GB</div>
+                                        </div>
+                                        <div class="panel" style="margin: 0; padding: 12px; text-align: center;">
+                                            <div class="telemetry-label">Power</div>
+                                            <div class="telemetry-value copper" id="benchPower">-- W</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><h2 class="panel-title">Benchmark Results</h2></div>
+                    <div class="panel-body">
+                        <div class="empty-state" id="benchEmptyState">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="3" y="16" width="7" height="5"/><rect x="14" y="16" width="7" height="5"/></svg>
+                            <p>No benchmark runs yet. Start a queue to see results.</p>
+                        </div>
+                        <table id="benchResultsTable" style="display: none;">
+                            <thead><tr><th>Model</th><th>Suite</th><th>TTFT (ms)</th><th>Tokens/s</th><th>VRAM Peak</th><th>Status</th><th>Actions</th></tr></thead>
+                            <tbody id="benchResultsBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- View: Optimization Lab -->
+            <section class="view" id="view-optimization">
+                <div class="panel">
+                    <div class="panel-header"><h2 class="panel-title">Optimization Lab</h2></div>
+                    <div class="panel-body">
+                        <div style="display: grid; grid-template-columns: 300px 1fr; gap: 24px;">
+                            <div>
+                                <div class="form-group">
+                                    <label class="form-label">Model</label>
+                                    <select class="form-input form-select" id="optModel"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">GPU Layers (-ngl)</label>
+                                    <input type="range" class="form-input" id="optNgl" min="0" max="100" value="99" style="width: 100%;" oninput="document.getElementById('optNglVal').textContent=this.value">
+                                    <div style="display: flex; justify-content: space-between; margin-top: 4px;"><span>0 (CPU)</span><span id="optNglVal">99</span><span>Max</span></div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Context Size</label>
+                                    <select class="form-input form-select" id="optCtx">
+                                        <option value="2048">2048</option>
+                                        <option value="4096" selected>4096</option>
+                                        <option value="8192">8192</option>
+                                        <option value="16384">16384</option>
+                                        <option value="32768">32768</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">KV Cache Quantization</label>
+                                    <select class="form-input form-select" id="optKvQuant">
+                                        <option value="f16">FP16 (Default)</option>
+                                        <option value="q8_0">Q8_0</option>
+                                        <option value="q4_0">Q4_0</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Flash Attention</label>
+                                    <select class="form-input form-select" id="optFlash">
+                                        <option value="auto">Auto</option>
+                                        <option value="true">Enabled</option>
+                                        <option value="false">Disabled</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Threads</label>
+                                    <input type="number" class="form-input" id="optThreads" value="8" min="1" max="32" style="width: 100px;">
+                                </div>
+                                <button class="btn primary" onclick="runOptimizationTest()" style="width: 100%;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg> Run Test</button>
+                            </div>
+                            <div class="panel" style="margin: 0;">
+                                <div class="panel-header"><h3 class="panel-title" style="font-size: 13px;">Results Matrix</h3></div>
+                                <div class="panel-body">
+                                    <div class="empty-state" id="optEmptyState">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+                                        <p>Run a test to see the optimization matrix</p>
+                                    </div>
+                                    <table id="optResultsTable" style="display: none;">
+                                        <thead><tr><th>Config</th><th>TTFT</th><th>Tokens/s</th><th>VRAM</th><th>Score</th></tr></thead>
+                                        <tbody id="optResultsBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- View: Leaderboards -->
+            <section class="view" id="view-leaderboard">
+                <div class="panel">
+                    <div class="panel-header"><h2 class="panel-title">Leaderboards</h2></div>
+                    <div class="panel-body">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+                            <div class="panel" style="margin: 0;" id="lbFastest"><div class="panel-header"><h3 class="panel-title">⚡ Fastest Inference</h3></div><div class="panel-body"><div class="empty-state">Run benchmarks to populate</div></div></div>
+                            <div class="panel" style="margin: 0;" id="lbCoding"><div class="panel-header"><h3 class="panel-title">💻 Best Coding</h3></div><div class="panel-body"><div class="empty-state">Run benchmarks to populate</div></div></div>
+                            <div class="panel" style="margin: 0;" id="lbReasoning"><div class="panel-header"><h3 class="panel-title">🧠 Best Reasoning</h3></div><div class="panel-body"><div class="empty-state">Run benchmarks to populate</div></div></div>
+                            <div class="panel" style="margin: 0;" id="lbTools"><div class="panel-header"><h3 class="panel-title">🔧 Best Tool Calling</h3></div><div class="panel-body"><div class="empty-state">Run benchmarks to populate</div></div></div>
+                            <div class="panel" style="margin: 0;" id="lbMemory"><div class="panel-header"><h3 class="panel-title">💾 Best Memory Efficiency</h3></div><div class="panel-body"><div class="empty-state">Run benchmarks to populate</div></div></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><h2 class="panel-title">History</h2></div>
+                    <div class="panel-body">
+                        <table>
+                            <thead><tr><th>Date</th><th>Model</th><th>Suite</th><th>TTFT</th><th>Tokens/s</th><th>Status</th><th>Export</th></tr></thead>
+                            <tbody id="historyBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 class="modal-title" id="modalTitle">Confirm</h3>
+                <button class="modal-close" onclick="closeModal()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+            <div class="modal-footer" id="modalFooter"></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

@@ -16,19 +16,24 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import socket
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, asdict
 from datetime import datetime, UTC
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi import FastAPI, APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+import httpx
 
 from config import get_config, NodeConfig, GPUConfig
-from router import Router
+from router import Router, verify_api_token
+from discovery import create_bootstrap_router
 from telemetry import TelemetryAggregator, NodeMetrics, GPUMetrics, get_telemetry
+from worker_agent import local_addresses
 
 try:
     from mdns_discovery import MDNSDiscovery, start_discovery, stop_discovery, get_discovery
@@ -88,7 +93,21 @@ class CommandDeckDashboard:
         self.discovered_nodes: List[Dict[str, Any]] = []
         # Remote node manager
         self._remote_manager: Optional[RemoteNodeManager] = None
+        # Orchestrator link: pairing state and routing tables live in the router process
+        self._proxy_client: Optional[httpx.AsyncClient] = None
+        self._mesh_cache: Optional[tuple[float, dict]] = None
+        self._last_event_id: int = 0  # 0 so the feed replays the orchestrator's recent history once
         self._setup_routes()
+
+    @property
+    def _orchestrator_url(self) -> str:
+        return f"http://{get_config().controller.bind}"
+
+    def _proxy(self) -> httpx.AsyncClient:
+        if self._proxy_client is None:
+            # Long timeout: an SSH bootstrap or a model load can legitimately take minutes.
+            self._proxy_client = httpx.AsyncClient(base_url=self._orchestrator_url, timeout=httpx.Timeout(320.0, connect=2.0))
+        return self._proxy_client
 
     def _setup_routes(self):
         @self.app.get("/")
@@ -235,7 +254,7 @@ class CommandDeckDashboard:
             logger.info(f"Dashboard client connected. Total: {len(self._clients)}")
             try:
                 # Send initial state immediately
-                await ws.send_json(self._collect_dashboard_data())
+                await ws.send_json(await self._collect_dashboard_data())
                 while True:
                     msg = await ws.receive_text()
                     await self._handle_client_message(ws, msg)
@@ -252,6 +271,69 @@ class CommandDeckDashboard:
             """REST endpoint for control toggles (fallback if WS not available)."""
             await self._apply_control(key, value)
             return {"ok": True, "key": key, "value": value}
+
+        # --- node pairing, transported to the orchestrator ---
+        self.app.include_router(create_bootstrap_router())
+        mesh = APIRouter(prefix="/api/nodes", dependencies=[Depends(verify_api_token)])
+
+        @mesh.api_route("", methods=["GET", "POST", "DELETE"])
+        @mesh.api_route("/{path:path}", methods=["GET", "POST", "DELETE"])
+        async def proxy_nodes(request: Request, path: str = ""):
+            """Forward a node-management call to the orchestrator, which owns pairing state."""
+            try:
+                # No trailing slash when path is empty: the orchestrator would 307 it away.
+                upstream = await self._proxy().request(
+                    request.method, "/api/nodes" + (f"/{path}" if path else ""), content=await request.body() or None,
+                    params=request.query_params,
+                    headers={"content-type": request.headers.get("content-type", "application/json")},
+                )
+            except httpx.ConnectError:
+                return JSONResponse(status_code=503, content={
+                    "error": "Orchestrator not running",
+                    "detail": f"Start it first with ./launch-swarm.sh router (expected at {self._orchestrator_url})",
+                })
+            except httpx.HTTPError as exc:
+                return JSONResponse(status_code=502, content={"error": "Orchestrator unreachable", "detail": str(exc)})
+            try:
+                content = upstream.json()
+            except ValueError:
+                content = {"error": "Invalid orchestrator response", "detail": upstream.text[:500]}
+            return JSONResponse(status_code=upstream.status_code, content=content)
+
+        self.app.include_router(mesh)
+
+    async def mesh_snapshot(self) -> Optional[dict]:
+        """Current peer/pairing view from the orchestrator, cached for one broadcast tick."""
+        if self._mesh_cache and time.time() - self._mesh_cache[0] < 1.0:
+            return self._mesh_cache[1]
+        try:
+            resp = await self._proxy().get("/api/nodes", timeout=5.0)
+            if resp.status_code != 200:
+                return None
+            mesh = resp.json()
+        except httpx.HTTPError:
+            return None
+        self._mesh_cache = (time.time(), mesh)
+        newest = max((e.get("id", 0) for e in mesh.get("events", [])), default=0)
+        for event in mesh.get("events", []):
+            if self._last_event_id < event.get("id", 0) <= newest:
+                self.add_raw_log("info", f"[mesh] {event.get('kind')}: {event.get('hostname') or event.get('node_id', '')[:12]} {event.get('detail', '')}")
+        self._last_event_id = max(self._last_event_id, newest)
+        return mesh
+
+    def lan_link_mbps(self) -> Optional[int]:
+        """Link speed of the controller's LAN interface, for the transport badge (Linux sysfs)."""
+        try:
+            import psutil
+            ip = self._local_lan_ip()
+            if not ip:
+                return None
+            for iface, addrs in psutil.net_if_addrs().items():
+                if any(a.address == ip for a in addrs):
+                    return int(Path(f"/sys/class/net/{iface}/speed").read_text().strip()) or None
+        except (OSError, ValueError):
+            pass
+        return None
 
     async def _handle_client_message(self, ws: WebSocket, msg: str):
         try:
@@ -321,6 +403,10 @@ class CommandDeckDashboard:
         self.router = router
         self._running = True
 
+        # Wait for first telemetry collection to ensure GPU metrics are available
+        if self.telemetry:
+            await self.telemetry.collect_all()
+
         # Start mDNS discovery if LAN mode is enabled
         config = get_config()
         if config.lan.enabled and config.lan.mdns_enabled and MDNSDiscovery and start_discovery:
@@ -334,17 +420,17 @@ class CommandDeckDashboard:
                         if metrics:
                             for gpu in node.gpus:
                                 gm = metrics.gpus.get(gpu.id)
-                                if gm:
+                                if gm and gm.memory_total_mb > 0:
                                     if gpu_summary is None:
-                                        gpu_summary = f"{gm.name}:{gm.memory_total_gb:.1f}GB"
+                                        gpu_summary = f"{gpu.name}:{gm.memory_total_gb:.1f}GB"
                                     else:
-                                        gpu_summary += f", {gm.name}:{gm.memory_total_gb:.1f}GB"
+                                        gpu_summary += f", {gpu.name}:{gm.memory_total_gb:.1f}GB"
                             backends = list(set(metrics.loaded_models))
 
                 self._discovery = await start_discovery(
                     service_name=config.lan.mdns_service_name,
                     port=config.lan.port,
-                    node_name=config.controller.host,  # Use hostname
+                    node_name=socket.gethostname(),  # Use hostname
                     node_type="aibench",
                     hardware_summary=gpu_summary,
                     backends=backends,
@@ -367,6 +453,12 @@ class CommandDeckDashboard:
                     on_node_update=self._on_remote_node_update,
                     on_benchmark_complete=self._on_benchmark_complete,
                 )
+                # Also get existing discovered nodes from discovery
+                if get_discovery:
+                    discovery = await get_discovery()
+                    if discovery:
+                        for node in discovery.get_discovered_nodes():
+                            self._on_node_discovered(node)
                 logger.info("Remote node manager started")
             except Exception as e:
                 logger.warning(f"Failed to start remote node manager: {e}")
@@ -377,7 +469,7 @@ class CommandDeckDashboard:
         import uvicorn
         config = uvicorn.Config(
             self,
-            host="0.0.0.0",
+            host=get_config().lan.bind_address or "0.0.0.0",
             port=self.port,
             log_level="warning",
             loop="asyncio",
@@ -390,6 +482,15 @@ class CommandDeckDashboard:
         # Update discovered nodes list with remote manager data
         if self._remote_manager:
             self.discovered_nodes = [n.to_dict() for n in self._remote_manager.get_all_nodes()]
+
+    def _on_node_discovered(self, node):
+        """Callback for mDNS node discovery."""
+        # Add or update discovered node in our list
+        existing = next((n for n in self.discovered_nodes if n.get('id') == node.id), None)
+        if existing:
+            existing.update(node.to_dict())
+        else:
+            self.discovered_nodes.append(node.to_dict())
 
     def _on_benchmark_complete(self, result):
         """Callback for benchmark completion."""
@@ -426,6 +527,9 @@ class CommandDeckDashboard:
             except Exception:
                 pass
         self._clients.clear()
+        if self._proxy_client:
+            await self._proxy_client.aclose()
+            self._proxy_client = None
 
     async def _broadcast_loop(self):
         """Periodically broadcast state to all connected clients."""
@@ -433,7 +537,7 @@ class CommandDeckDashboard:
             await asyncio.sleep(1.5)  # ~40fps feel for gauges, 1.5s for full state
             if not self._clients:
                 continue
-            data = self._collect_dashboard_data()
+            data = await self._collect_dashboard_data()
             msg = json.dumps(data)
             for ws in list(self._clients):
                 try:
@@ -441,7 +545,7 @@ class CommandDeckDashboard:
                 except Exception:
                     self._clients.discard(ws)
 
-    def _collect_dashboard_data(self) -> Dict[str, Any]:
+    async def _collect_dashboard_data(self) -> Dict[str, Any]:
         """Collect all telemetry data for the dashboard."""
         config = get_config()
         nodes_data = []
@@ -449,6 +553,8 @@ class CommandDeckDashboard:
         routing_data = []
 
         for node in config.nodes:
+            if node.paired:
+                continue  # paired workers are reported by the orchestrator, which holds their telemetry
             metrics = self.telemetry.get_metrics(node.id) if self.telemetry else None
             nodes_data.append({
                 "id": node.id,
@@ -457,6 +563,9 @@ class CommandDeckDashboard:
                 "online": metrics.online if metrics else False,
                 "ping_ms": metrics.ping_ms if metrics else 0,
                 "loaded_models": metrics.loaded_models if metrics else [],
+                "transport": node.transport,
+                "lan_ip": node.lan_ip,
+                "paired": False,
             })
             if metrics:
                 for gpu in node.gpus:
@@ -468,6 +577,8 @@ class CommandDeckDashboard:
                         gpus_data.append({
                             "name": gpu.name,
                             "node": node.name,
+                            "node_id": node.id,
+                            "gpu_id": gpu.id,
                             "temperature_c": gm.temperature_c,
                             "power_watts": gm.power_watts,
                             "memory_used_gb": gm.memory_used_gb,
@@ -479,6 +590,10 @@ class CommandDeckDashboard:
                             "loaded_models": gm.loaded_models,
                             "mutex_active": getattr(gm, 'mutex_active', False),
                         })
+
+        mesh = await self.mesh_snapshot()
+        if mesh:
+            self._merge_paired(mesh, nodes_data, gpus_data)
 
         if self.router:
             stats = self.router.get_stats()
@@ -514,7 +629,62 @@ class CommandDeckDashboard:
                 "controller_host": config.lan.controller_host,
                 "allowed_networks": config.lan.allowed_networks,
             },
+            "mesh": mesh,
+            "lan_link_mbps": self.lan_link_mbps(),
+            "controller_lan_ip": (mesh or {}).get("controller_lan_ip") or self._local_lan_ip(),
+            "bootstrap_port": (mesh or {}).get("bootstrap_port") or 8081,
         }
+
+    @staticmethod
+    def _local_lan_ip() -> Optional[str]:
+        lan, _ = local_addresses()
+        return lan[0] if lan else None
+
+    @staticmethod
+    def _merge_paired(mesh: dict, nodes_data: list, gpus_data: list) -> None:
+        """Add paired workers, with the orchestrator's telemetry for them, to the HUD payload."""
+        telemetry = mesh.get("telemetry") or {}
+        for record in mesh.get("paired", []):
+            t = telemetry.get(record["node_id"])
+            route = (record.get("routes") or {}).get(record.get("transport")) or ""
+            nodes_data.append({
+                "id": record["node_id"],
+                "name": record["hostname"],
+                "ip": route,
+                "lan_ip": (record.get("routes") or {}).get("lan"),
+                "tailscale_ip": (record.get("routes") or {}).get("tailscale"),
+                "transport": record.get("transport"),
+                "online": bool(t and t.get("online")),
+                "agent_online": record.get("agent_online", False),
+                "ping_ms": record.get("rtt_ms") or (t or {}).get("ping_ms") or 0,
+                "loaded_models": (t or {}).get("loaded_models", []),
+                "lm_port": record.get("lm_port"),
+                "paired": True,
+                "routes": record.get("routes") or {},
+                "os": record.get("os", ""),
+            })
+            for gpu in record.get("gpus", []):
+                m = ((t or {}).get("gpus") or {}).get(gpu["id"])
+                if not m:
+                    continue
+                total_gb = m["memory_total_gb"]
+                used_pct = (m["memory_used_gb"] / total_gb * 100) if total_gb > 0 else 0
+                gpus_data.append({
+                    "name": gpu["name"],
+                    "node": record["hostname"],
+                    "node_id": record["node_id"],
+                    "gpu_id": gpu["id"],
+                    "temperature_c": m["temperature_c"],
+                    "power_watts": m["power_watts"],
+                    "memory_used_gb": m["memory_used_gb"],
+                    "memory_total_gb": total_gb,
+                    "memory_free_gb": m["memory_free_gb"],
+                    "memory_used_pct": used_pct,
+                    "memory_free_pct": 100 - used_pct,
+                    "utilization_pct": m["utilization_pct"],
+                    "loaded_models": (t or {}).get("loaded_models", []),
+                    "mutex_active": False,
+                })
 
     # ASGI callable interface - allows direct uvicorn usage
     async def __call__(self, scope, receive, send):

@@ -1,12 +1,15 @@
 """Configuration management for AI Swarm Engine."""
 from __future__ import annotations
 
+import asyncio
 import os
+import uuid
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+import yaml
 
 
 class GPUConfig(BaseModel):
@@ -25,14 +28,28 @@ class NodeConfig(BaseModel):
     gpus: list[GPUConfig] = Field(default_factory=list)
     models: list[str] = Field(default_factory=list)
     labels: list[str] = Field(default_factory=list)
+    # Paired worker nodes (discovery.py): tailscale_ip and lan_ip are the two
+    # routes to the same machine; `transport` selects the one traffic uses.
+    lan_ip: str | None = None
+    transport: Literal["lan", "tailscale"] = "tailscale"
+    paired: bool = False
+    machine_id: str | None = None
+    worker_port: int | None = None
+
+    @property
+    def address(self) -> str:
+        """Address inference traffic is sent to, per the preferred transport."""
+        if self.transport == "lan" and self.lan_ip:
+            return self.lan_ip
+        return self.tailscale_ip
 
     @property
     def base_url(self) -> str:
-        return f"http://{self.tailscale_ip}:{self.lm_link_port}/v1"
+        return f"http://{self.address}:{self.lm_link_port}/v1"
 
     @property
     def mcp_url(self) -> str:
-        return f"http://{self.tailscale_ip}:{self.mcp_port}"
+        return f"http://{self.address}:{self.mcp_port}"
 
     @property
     def total_vram_gb(self) -> float:
@@ -64,6 +81,7 @@ class TelemetryConfig(BaseModel):
     port: int = 9090
     bind: str = "0.0.0.0"
     collection_interval_sec: int = 5
+    gpu_grace_period_sec: int = 60
 
 
 class SharedStateConfig(BaseModel):
@@ -79,6 +97,7 @@ class CircuitBreakerConfig(BaseModel):
     repetition_threshold: float = 0.15
     tdp_limit_watts: int = 350
     temp_limit_celsius: int = 83
+    max_wall_time_sec: int = 300
 
 
 class ControllerConfig(BaseModel):
@@ -123,6 +142,73 @@ class RemoteNodeConfig(BaseModel):
     status: Literal["online", "offline", "unknown"] = "unknown"
 
 
+class PairedGPU(BaseModel):
+    id: str
+    name: str
+    vram_gb: float
+    device_index: int = 0
+
+
+class PairedNodeConfig(BaseModel):
+    """A worker machine this controller has paired with.
+
+    `secret` is the per-node HMAC key (hex) issued at pairing time; it is the
+    only credential that authorises control actions on the worker.
+    """
+
+    node_id: str
+    hostname: str
+    secret: str
+    controller_id: str
+    lan_ip: str | None = None
+    tailscale_ip: str | None = None
+    port: int = 8765
+    lm_port: int = 1234
+    transport: Literal["lan", "tailscale"] = "tailscale"
+    gpus: list[PairedGPU] = Field(default_factory=list)
+    paired_at: str = ""
+
+    def to_node_config(self) -> NodeConfig:
+        return NodeConfig(
+            id=self.node_id,
+            name=self.hostname,
+            tailscale_ip=self.tailscale_ip or self.lan_ip or "",
+            lan_ip=self.lan_ip,
+            lm_link_port=self.lm_port,
+            mcp_port=0,
+            gpus=[GPUConfig(**g.model_dump()) for g in self.gpus],
+            labels=["paired-worker", self.transport],
+            transport=self.transport,
+            paired=True,
+            machine_id=self.node_id,
+            worker_port=self.port,
+        )
+
+
+class MeshConfig(BaseModel):
+    """LAN + Tailscale node discovery, pairing and worker control (discovery.py)."""
+
+    enabled: bool = True
+    service_type: str = "_lmlink-swarm._tcp.local."
+    worker_port: int = 8765
+    controller_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
+    controller_lan_ip: str = "auto"  # "auto" or an explicit RFC1918 address
+    bootstrap_port: int = 8081  # LAN-facing port serving /bootstrap.py (the HUD's port)
+    tailscale_binary: str = "tailscale"
+    tailscale_poll_interval_sec: int = 5
+    probe_interval_sec: int = 5
+    peer_ttl_sec: int = 90
+    pairing_token_ttl_sec: int = 900
+    # Shared secret for one-click pairing of LAN-only machines.
+    cluster_secret: str | None = None
+    ssh_timeout_sec: int = 300  # remote bootstrap installs dependencies, so this is slow
+    # Optional mTLS: when tls_ca is set, worker traffic uses https with client certs.
+    tls_ca: str | None = None
+    tls_cert: str | None = None
+    tls_key: str | None = None
+    paired_nodes: list[PairedNodeConfig] = Field(default_factory=list)
+
+
 class Config(BaseModel):
     controller: ControllerConfig = Field(default_factory=ControllerConfig)
     nodes: list[NodeConfig] = Field(default_factory=list)
@@ -133,6 +219,7 @@ class Config(BaseModel):
     circuit_breakers: CircuitBreakerConfig = Field(default_factory=CircuitBreakerConfig)
     lan: LANConfig = Field(default_factory=LANConfig)
     remote_nodes: list[RemoteNodeConfig] = Field(default_factory=list)
+    mesh: MeshConfig = Field(default_factory=MeshConfig)
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> Config:
@@ -183,15 +270,43 @@ class Config(BaseModel):
 
 # Global config instance
 _config: Config | None = None
+_config_lock = asyncio.Lock()
 
 
 def get_config() -> Config:
     global _config
     if _config is None:
-        _config = Config.load()
+        # Fast path without lock for already-initialized
+        pass
     return _config
+
+
+async def aget_config() -> Config:
+    """Async version with lock for hot-reload safety."""
+    global _config
+    async with _config_lock:
+        if _config is None:
+            _config = Config.load()
+        return _config
 
 
 def set_config(config: Config) -> None:
     global _config
     _config = config
+
+
+def save_mesh_config(mesh: MeshConfig, path: str | Path | None = None) -> None:
+    """Persist the `mesh` section to the config file atomically.
+
+    Only that section is rewritten; every other key is carried over from disk
+    so this never clobbers a concurrent `lan`/`remote_nodes` update.
+    """
+    if path is None:
+        path = os.environ.get("AI_SWARM_CONFIG", "config.yaml")
+    path = Path(path)
+    data = yaml.safe_load(path.read_text()) if path.exists() else {}
+    data = dict(data or {})
+    data["mesh"] = mesh.model_dump()
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(yaml.safe_dump(data, default_flow_style=False, sort_keys=False))
+    os.replace(tmp, path)

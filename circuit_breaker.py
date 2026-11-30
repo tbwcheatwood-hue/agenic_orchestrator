@@ -1,14 +1,15 @@
 """Circuit breakers for runaway loop protection."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
-from config import get_config, CircuitBreakerConfig
+from config import get_config, CircuitBreakerConfig, GPUConfig
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,12 @@ class AgentState:
     consecutive_repetitions: int = 0
     circuit_open: bool = False
     circuit_reason: str = ""
+    # Proactive monitoring
+    _monitor_task: asyncio.Task | None = None
+    _cancel_event: asyncio.Event = field(default_factory=asyncio.Event)
+    _last_check: float = field(default_factory=time.time)
+    # Wall-clock timeout
+    max_wall_time_sec: float = 300.0  # 5 min default
 
 
 class CircuitBreaker:
@@ -35,6 +42,8 @@ class CircuitBreaker:
     def __init__(self, config: CircuitBreakerConfig | None = None):
         self.config = config or get_config().circuit_breakers
         self._agents: dict[str, AgentState] = {}
+        self._gpu_health: dict[str, dict] = {}  # gpu_id -> {temp, power, status}
+        self._node_quarantine: set[str] = set()
 
     def register_agent(
         self,
@@ -48,11 +57,16 @@ class CircuitBreaker:
             model=model,
             node_id=node_id,
             gpu_id=gpu_id,
+            max_wall_time_sec=self.config.max_wall_time_sec,
         )
         self._agents[agent_id] = state
         return state
 
     def unregister_agent(self, agent_id: str):
+        state = self._agents.get(agent_id)
+        if state and state._monitor_task:
+            state._cancel_event.set()
+            state._monitor_task.cancel()
         self._agents.pop(agent_id, None)
 
     def check_and_record(
@@ -111,8 +125,77 @@ class CircuitBreaker:
             logger.warning(f"Circuit open for {agent_id}: {state.circuit_reason}")
             return False, state.circuit_reason
 
+        # 6. Wall-clock timeout
+        wall_elapsed = time.time() - state.started_at
+        if wall_elapsed > state.max_wall_time_sec:
+            state.circuit_open = True
+            state.circuit_reason = f"Wall-clock timeout: {wall_elapsed:.0f}s > {state.max_wall_time_sec}s"
+            logger.warning(f"Circuit open for {agent_id}: {state.circuit_reason}")
+            return False, state.circuit_reason
+
         state.last_response = response_text
         return True, None
+
+    async def start_proactive_monitoring(
+        self,
+        agent_id: str,
+        get_gpu_metrics: Callable[[], tuple[float | None, float | None]],
+        check_interval: float = 1.0,
+    ) -> asyncio.Task:
+        """Start background monitoring task for active request.
+
+        Args:
+            agent_id: The agent to monitor
+            get_gpu_metrics: Callable returning (temp_c, power_w) for the agent's GPU
+            check_interval: Seconds between checks
+        """
+        state = self._agents.get(agent_id)
+        if not state:
+            return None
+
+        state._cancel_event.clear()
+
+        async def monitor():
+            while not state._cancel_event.is_set():
+                try:
+                    temp_c, power_w = get_gpu_metrics()
+                    state._last_check = time.time()
+
+                    # Thermal check
+                    if temp_c is not None and temp_c > self.config.temp_limit_celsius:
+                        state.circuit_open = True
+                        state.circuit_reason = f"Proactive: GPU thermal limit {temp_c:.1f}°C"
+                        logger.warning(f"Proactive circuit open for {agent_id}: {state.circuit_reason}")
+                        break
+
+                    # Power check
+                    if power_w is not None and power_w > self.config.tdp_limit_watts:
+                        state.circuit_open = True
+                        state.circuit_reason = f"Proactive: GPU power limit {power_w:.0f}W"
+                        logger.warning(f"Proactive circuit open for {agent_id}: {state.circuit_reason}")
+                        break
+
+                except Exception as e:
+                    logger.debug(f"Monitor check error for {agent_id}: {e}")
+
+                await asyncio.sleep(check_interval)
+
+        state._monitor_task = asyncio.create_task(monitor())
+        state._monitor_task.add_done_callback(
+            lambda t: logger.debug(f"Monitor for {agent_id} finished: {t.exception()}")
+        )
+        return state._monitor_task
+
+    async def stop_proactive_monitoring(self, agent_id: str):
+        """Stop background monitoring for an agent."""
+        state = self._agents.get(agent_id)
+        if state and state._monitor_task:
+            state._cancel_event.set()
+            try:
+                await asyncio.wait_for(state._monitor_task, timeout=2.0)
+            except (asyncio.CancelledError, asyncio.TimeoutError):
+                pass
+            state._monitor_task = None
 
     def _detect_repetition(self, state: AgentState, text: str) -> bool:
         """Detect n-gram repetition in recent outputs."""
@@ -136,7 +219,6 @@ class CircuitBreaker:
         if total_ngrams < n * 2:  # Need minimum history
             return False
 
-        from collections import Counter
         counts = Counter(state.recent_ngrams)
         max_freq = max(counts.values()) / total_ngrams
 
@@ -154,6 +236,50 @@ class CircuitBreaker:
     def reset(self, agent_id: str):
         if agent_id in self._agents:
             del self._agents[agent_id]
+
+    # ===== GPU/Node Health Management =====
+
+    def update_gpu_health(self, gpu_id: str, temp_c: float | None, power_w: float | None, node_id: str):
+        """Update GPU health metrics for proactive routing decisions."""
+        self._gpu_health[gpu_id] = {
+            "temp_c": temp_c,
+            "power_w": power_w,
+            "node_id": node_id,
+            "last_update": time.time(),
+            "healthy": True,
+        }
+        # Check if GPU is overheating
+        if temp_c is not None and temp_c > self.config.temp_limit_celsius:
+            self._gpu_health[gpu_id]["healthy"] = False
+            self.quarantine_node(node_id, f"GPU {gpu_id} overheating: {temp_c:.1f}°C")
+        if power_w is not None and power_w > self.config.tdp_limit_watts:
+            self._gpu_health[gpu_id]["healthy"] = False
+            self.quarantine_node(node_id, f"GPU {gpu_id} power limit: {power_w:.0f}W")
+
+    def is_gpu_healthy(self, gpu_id: str) -> bool:
+        """Check if GPU is healthy for routing."""
+        health = self._gpu_health.get(gpu_id)
+        if not health:
+            return True  # Unknown = assume healthy
+        return health.get("healthy", True)
+
+    def quarantine_node(self, node_id: str, reason: str):
+        """Quarantine a failing node - stop dispatching to it."""
+        self._node_quarantine.add(node_id)
+        logger.warning(f"Node {node_id} quarantined: {reason}")
+
+    def unquarantine_node(self, node_id: str):
+        """Remove node from quarantine."""
+        self._node_quarantine.discard(node_id)
+
+    def is_node_quarantined(self, node_id: str) -> bool:
+        return node_id in self._node_quarantine
+
+    def get_quarantined_nodes(self) -> set[str]:
+        return self._node_quarantine.copy()
+
+    def get_gpu_health(self, gpu_id: str) -> dict | None:
+        return self._gpu_health.get(gpu_id)
 
 
 # Global instance

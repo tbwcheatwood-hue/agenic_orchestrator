@@ -37,7 +37,7 @@ case "${1:-all}" in
   
   web)
     echo "Starting Web Dashboard on port 8081..."
-    exec $PYTHON -m monitor --mode web --port 8081
+    exec $PYTHON -m monitor web 8081
     ;;
   
   all)

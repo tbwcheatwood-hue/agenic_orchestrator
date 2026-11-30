@@ -38,7 +38,10 @@ router:
 failover:
   enabled: true
   fallback_models:
-    - "liquid/lfm2.5-1.2b"
+    - "nemotron-mini-4b-instruct"
+    - "parable-granite-4.1-3b-claude-fable-5"
+    - "xlam-2-3b-fc-r"
+    - "autonomous-loop-studio"
   oom_retry_smaller_quant: true
 
 telemetry:
@@ -59,7 +62,7 @@ circuit_breakers:
   temp_limit_celsius: 83
 
 lan:
-  enabled: false
+  enabled: true
   port: 1234
   bind_address: "0.0.0.0"
   api_token: null

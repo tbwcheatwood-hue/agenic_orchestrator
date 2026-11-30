@@ -31,6 +31,24 @@ class DiscoveredNode:
     last_seen: datetime = field(default_factory=lambda: datetime.now(UTC))
     source: str = "mdns"  # "mdns", "scan", "manual"
 
+    def to_dict(self) -> dict:
+        """Convert to dictionary for JSON serialization."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "host": self.host,
+            "port": self.port,
+            "node_type": self.node_type,
+            "gpu_summary": self.gpu_summary,
+            "backends": self.backends,
+            "version": self.version,
+            "hardware_profile": self.hardware_profile,
+            "metadata": self.metadata,
+            "discovered_at": self.discovered_at.isoformat() if self.discovered_at else None,
+            "last_seen": self.last_seen.isoformat() if self.last_seen else None,
+            "source": self.source,
+        }
+
 
 class MDNSDiscovery:
     """mDNS/Zeroconf service discovery for AI inference nodes."""
@@ -61,6 +79,7 @@ class MDNSDiscovery:
         self._callbacks: list[Callable[[DiscoveredNode], None]] = []
         self._scan_task: asyncio.Task | None = None
         self._mdns_available = False
+        self._loop: asyncio.AbstractEventLoop | None = None
         
     async def start(self):
         """Start mDNS advertisement and discovery."""
@@ -74,6 +93,9 @@ class MDNSDiscovery:
         except ImportError:
             logger.warning("zeroconf not installed - mDNS discovery disabled. Install with: pip install zeroconf")
             self._mdns_available = False
+        
+        # Store the event loop for thread-safe callbacks
+        self._loop = asyncio.get_running_loop()
         
         if self._mdns_available:
             await self._start_mdns()
@@ -106,7 +128,11 @@ class MDNSDiscovery:
         if self.hardware_summary:
             txt_records["gpu_summary"] = self.hardware_summary
         if self.backends:
-            txt_records["backends"] = ",".join(self.backends)
+            # Limit backends to first 3 to keep TXT record under 255 bytes
+            backends_str = ",".join(self.backends[:3])
+            if len(backends_str) > 200:
+                backends_str = backends_str[:200]
+            txt_records["backends"] = backends_str
         
         self._service_info = ServiceInfo(
             service_type,
@@ -124,19 +150,29 @@ class MDNSDiscovery:
         )
         logger.info(f"Registered mDNS service: {service_name} at {local_ip}:{self.port}")
         
-        # Start browser for discovering other nodes
+# Start browser for discovering other nodes
         class DiscoveryListener(ServiceListener):
             def __init__(self, discovery: MDNSDiscovery):
                 self.discovery = discovery
-            
+
+            def _schedule(self, coro):
+                if self.discovery._loop and not self.discovery._loop.is_closed():
+                    future = asyncio.run_coroutine_threadsafe(coro, self.discovery._loop)
+                    def _done(fut):
+                        try:
+                            fut.result()
+                        except Exception as e:
+                            logger.error(f"mDNS callback error: {e}")
+                    future.add_done_callback(_done)
+
             def add_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-                asyncio.create_task(self.discovery._on_service_discovered(zc, type_, name))
-            
+                self._schedule(self.discovery._on_service_discovered(zc, type_, name))
+
             def update_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-                asyncio.create_task(self.discovery._on_service_discovered(zc, type_, name))
-            
+                self._schedule(self.discovery._on_service_discovered(zc, type_, name))
+
             def remove_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-                asyncio.create_task(self.discovery._on_service_removed(name))
+                self._schedule(self.discovery._on_service_removed(name))
         
         self._browser = ServiceBrowser(
             self._zeroconf, 

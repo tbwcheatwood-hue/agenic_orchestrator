@@ -5,7 +5,7 @@ import asyncio
 import logging
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, UTC
 from enum import Enum
 from typing import Any
 
@@ -199,15 +199,22 @@ class MCPRouter:
 
     def _get_client(self, node: NodeConfig) -> httpx.AsyncClient:
         if node.id not in self._clients:
+            headers = {}
+            # Add MCP API key if configured
+            import os
+            mcp_api_key = os.environ.get("MCP_API_KEY")
+            if mcp_api_key:
+                headers["X-API-Key"] = mcp_api_key
             self._clients[node.id] = httpx.AsyncClient(
                 base_url=node.mcp_url,
                 timeout=60.0,
+                headers=headers,
             )
         return self._clients[node.id]
 
     async def execute(self, call: ToolCall) -> ToolResult:
         """Execute a tool call, routing to appropriate node."""
-        start = datetime.utcnow()
+        start = datetime.now(UTC)
 
         # Find tool
         tools = self._tool_index.get(call.tool, [])
@@ -242,10 +249,10 @@ class MCPRouter:
             client = self._get_client(node)
             resp = await client.post(
                 f"/tools/{call.tool}",
-                json=call.arguments,
+                json={"arguments": call.arguments, "agent_id": call.target_node},
                 timeout=call.timeout_sec,
             )
-            exec_time = (datetime.utcnow() - start).total_seconds() * 1000
+            exec_time = (datetime.now(UTC) - start).total_seconds() * 1000
 
             if resp.status_code == 200:
                 return ToolResult(
@@ -265,7 +272,7 @@ class MCPRouter:
                 )
 
         except httpx.TimeoutException:
-            exec_time = (datetime.utcnow() - start).total_seconds() * 1000
+            exec_time = (datetime.now(UTC) - start).total_seconds() * 1000
             return ToolResult(
                 call_id=call.id,
                 success=False,
@@ -274,7 +281,7 @@ class MCPRouter:
                 executed_on=node.id,
             )
         except Exception as e:
-            exec_time = (datetime.utcnow() - start).total_seconds() * 1000
+            exec_time = (datetime.now(UTC) - start).total_seconds() * 1000
             return ToolResult(
                 call_id=call.id,
                 success=False,

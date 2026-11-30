@@ -364,6 +364,143 @@ body {
 
 .empty-state.error { color: var(--accent-crimson); }
 
+/* ===== MESH DISCOVERY: HEADER BADGE, LINK-RIG MODAL, WORKER CONTROLS ===== */
+.header-center { min-width: 0; }
+.cluster-gauge, .throughput { min-width: 0; flex-shrink: 1; }
+.header-right { flex-shrink: 0; }
+@media (max-width: 1500px) { .mech-switch-label { display: none; } }
+
+.mesh-badge {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px;
+  background: rgba(0,0,0,0.3); border: 1px solid rgba(var(--border-copper), 0.35); border-radius: 20px;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); white-space: nowrap;
+}
+.mesh-badge b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.mesh-badge b.lan { color: var(--accent-olive-bright); }
+.mesh-badge b.mesh { color: var(--accent-lavender-bright); }
+.mesh-badge .sep { color: var(--text-muted); }
+.link-rig-btn { white-space: nowrap; }
+.link-rig-btn .count { color: var(--accent-olive-bright); margin-left: 4px; }
+
+/* hardware-card worker controls */
+.hw-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.toggle-pill { display: inline-flex; background: rgba(0,0,0,0.4); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: 12px; padding: 2px; flex-shrink: 0; }
+.pill-opt {
+  padding: 3px 10px; border: none; background: transparent; color: var(--text-muted);
+  font-family: inherit; font-size: 9px; font-weight: 600; letter-spacing: 0.08em; cursor: pointer; border-radius: 10px;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.pill-opt:hover:not(:disabled) { color: var(--text-primary); }
+.pill-opt:disabled { opacity: 0.35; cursor: not-allowed; }
+.pill-opt.active { color: var(--bg-canvas); }
+.pill-opt.active[data-transport="lan"] { background: var(--accent-olive); box-shadow: 0 0 8px rgba(var(--accent-olive), 0.4); }
+.pill-opt.active[data-transport="tailscale"] { background: var(--accent-lavender); box-shadow: 0 0 8px rgba(var(--accent-lavender), 0.4); }
+.route-note { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-note.ok { color: var(--accent-olive-bright); }
+.route-note.bad { color: var(--accent-crimson); }
+
+.hw-model { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.hw-model-row { display: flex; gap: 6px; }
+.hw-model-select {
+  flex: 1; min-width: 0; appearance: none;
+  background: rgba(0,0,0,0.4) url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236B6358' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") no-repeat right 8px center / 12px;
+  border: 1px solid rgba(var(--border-copper), 0.25); border-radius: var(--radius-tight); padding: 6px 24px 6px 8px;
+  color: var(--text-primary); font-family: inherit; font-size: 11px; cursor: pointer;
+}
+.hw-model-select:disabled { opacity: 0.5; cursor: wait; }
+.hw-model-select option { background: var(--bg-panel); color: var(--text-primary); }
+.pill-btn {
+  padding: 6px 8px; border: 1px solid rgba(var(--border-copper), 0.35); background: rgba(var(--border-copper), 0.15);
+  color: var(--text-secondary); border-radius: var(--radius-tight); font-family: inherit; font-size: 9px; font-weight: 600;
+  letter-spacing: 0.05em; cursor: pointer; white-space: nowrap; transition: all var(--transition-fast);
+}
+.pill-btn:hover:not(:disabled) { border-color: rgba(var(--border-copper-bright), 0.6); color: var(--text-primary); }
+.pill-btn.danger:hover:not(:disabled) { border-color: var(--accent-crimson); color: var(--accent-crimson); }
+.pill-btn.start:hover:not(:disabled) { border-color: var(--accent-olive-bright); color: var(--accent-olive-bright); }
+.pill-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.hw-empty { font-size: 11px; color: var(--text-muted); padding: 6px 0 2px; }
+.hw-empty.bad { color: var(--accent-crimson); }
+
+/* modal */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: flex; align-items: center; justify-content: center;
+  z-index: 1000; padding: 24px;
+}
+.modal-overlay[hidden] { display: none; }
+.modal {
+  width: 100%; max-width: 880px; max-height: 84vh; display: flex; flex-direction: column;
+  background: var(--bg-panel); border: 1px solid rgba(var(--border-copper), 0.35); border-radius: var(--radius-card);
+  box-shadow: 0 24px 64px -12px rgba(0,0,0,0.85); animation: modal-in 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: none; } }
+.modal-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid rgba(var(--border-copper), 0.2); background: rgba(0,0,0,0.2); border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.modal-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-secondary); }
+.modal-title .accent { color: var(--accent-lavender-bright); }
+.modal-close { background: none; border: none; color: var(--text-muted); font-family: inherit; font-size: 14px; cursor: pointer; padding: 2px 6px; border-radius: var(--radius-tight); }
+.modal-close:hover { color: var(--text-primary); }
+.modal-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.modal-body::-webkit-scrollbar { width: 6px; }
+.modal-body::-webkit-scrollbar-thumb { background: rgba(var(--border-copper), 0.3); border-radius: 3px; }
+.modal-footer { padding: 12px 18px; border-top: 1px solid rgba(var(--border-copper), 0.2); font-size: 10px; color: var(--text-muted); display: flex; justify-content: space-between; gap: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.modal-section-title { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-secondary); margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.modal-section-title .accent { color: var(--accent-lavender-bright); }
+.modal-hint { font-size: 11px; color: var(--text-muted); line-height: 1.55; }
+.modal-hint code { color: var(--accent-lavender-bright); }
+
+.status-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.status-strip .status-item { padding: 8px 10px; background: rgba(0,0,0,0.25); border: 1px solid rgba(var(--border-copper), 0.2); border-radius: var(--radius-tight); gap: 2px; }
+
+.peer-list { display: flex; flex-direction: column; gap: 8px; }
+.peer-card {
+  background: rgba(0,0,0,0.25); border: 1px solid rgba(var(--border-copper), 0.2); border-radius: var(--radius-card);
+  padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; align-items: start;
+}
+.peer-name { font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+.peer-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.peer-routes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.transport-badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 12px;
+  font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap;
+}
+.transport-badge.lan { background: rgba(var(--accent-olive), 0.15); color: var(--accent-olive-bright); border: 1px solid rgba(var(--accent-olive), 0.3); }
+.transport-badge.tailscale { background: rgba(var(--accent-lavender), 0.15); color: var(--accent-lavender-bright); border: 1px solid rgba(var(--accent-lavender), 0.3); }
+.transport-badge.off { background: rgba(var(--text-muted), 0.15); color: var(--text-muted); border: 1px solid rgba(var(--text-muted), 0.3); }
+.peer-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.tool-row { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
+.tool-row label { font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; flex-shrink: 0; }
+.tool-row input {
+  flex: 1; min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: var(--radius-tight);
+  padding: 6px 8px; color: var(--text-primary); font-family: inherit; font-size: 11px;
+}
+.tool-row input:focus { outline: none; border-color: var(--accent-lavender); }
+.cmd-block {
+  display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(var(--border-copper), 0.25); border-radius: var(--radius-tight); padding: 8px 10px;
+}
+.cmd-block code { flex: 1; min-width: 0; font-family: inherit; font-size: 11px; color: var(--accent-lavender-bright); white-space: pre-wrap; word-break: break-all; }
+.manual-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 80px minmax(0, 1.2fr) auto; gap: 8px; }
+.manual-row input {
+  min-width: 0; background: rgba(0,0,0,0.4); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: var(--radius-tight);
+  padding: 7px 8px; color: var(--text-primary); font-family: inherit; font-size: 11px;
+}
+.manual-row input:focus { outline: none; border-color: var(--accent-lavender); }
+
+/* toasts sit over the topology canvas, never over the hardware rail the operator is using */
+.toast-stack { position: fixed; left: 16px; bottom: 72px; display: flex; flex-direction: column; gap: 8px; z-index: 1100; pointer-events: none; }
+.toast {
+  min-width: 280px; max-width: 400px; padding: 10px 12px; background: var(--bg-panel);
+  border: 1px solid rgba(var(--border-copper), 0.5); border-left-width: 3px; border-radius: var(--radius-tight);
+  box-shadow: 0 8px 32px -4px rgba(0,0,0,0.8); animation: toast-in 0.25s cubic-bezier(0.4, 0, 0.2, 1); pointer-events: auto;
+}
+@keyframes toast-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+.toast.out { opacity: 0; transform: translateX(-8px); transition: opacity 0.3s, transform 0.3s; }
+.toast-title { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 2px; color: var(--text-primary); }
+.toast-body { font-size: 11px; color: var(--text-secondary); word-break: break-word; }
+.toast.ok { border-left-color: var(--accent-olive); } .toast.ok .toast-title { color: var(--accent-olive-bright); }
+.toast.warn { border-left-color: var(--accent-amber); } .toast.warn .toast-title { color: var(--accent-amber); }
+.toast.info { border-left-color: var(--accent-lavender); } .toast.info .toast-title { color: var(--accent-lavender-bright); }
+.toast.error { border-left-color: var(--accent-crimson); } .toast.error .toast-title { color: var(--accent-crimson); }
+
 /* ===== CONNECTION STATUS INDICATOR ===== */
 .conn-status { display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(0,0,0,0.3); border: 1px solid rgba(var(--border-copper), 0.25); border-radius: 20px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
 .conn-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-crimson); box-shadow: 0 0 6px var(--accent-crimson); }
@@ -395,6 +532,10 @@ body {
       </div>
     </div>
     <div class="header-right">
+      <div class="mesh-badge" id="meshBadge" title="Unclaimed rigs: 0">
+        LAN: <b class="lan" id="meshLan">0</b><span class="sep">│</span>MESH: <b class="mesh" id="meshMesh">0</b>
+      </div>
+      <button class="btn btn-secondary btn-sm link-rig-btn" id="linkRigBtn" title="Discover and pair rigs on the LAN or Tailscale mesh">+ LINK RIG<span class="count">(0)</span></button>
       <div class="mech-switch" title="Air-Gap Kill-Switch: Locks all traffic to Tailscale mesh + localhost">
         <input type="checkbox" id="airgapSwitch" checked>
         <div class="mech-switch-track" data-on="LOCKED" data-off="OPEN"></div>
@@ -460,6 +601,19 @@ body {
   </aside>
 </div>
 
+<!-- + LINK RIG: LAN / Tailscale discovery, pairing, and bootstrap -->
+<div class="modal-overlay" id="linkRigOverlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="linkRigTitle">
+    <div class="modal-header">
+      <h3 class="modal-title" id="linkRigTitle">Link a Rig <span class="accent">◆</span> LAN + Tailscale discovery</h3>
+      <button class="modal-close" id="linkRigClose" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body" id="linkRigBody"></div>
+    <div class="modal-footer"><span>Air-gap kill-switch: only RFC1918 · 100.64.0.0/10 · loopback</span><span>ESC to close</span></div>
+  </div>
+</div>
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
 <div class="tooltip" id="tooltip"><div class="tooltip-content" id="tooltipContent"></div></div>
 
 <script>
@@ -480,6 +634,12 @@ const state = {
   topologyNodes: [],
   topologyEdges: [],
   hoveredElement: null,
+  apiKey: localStorage.getItem('swarmApiKey') || '',
+  mesh: null,
+  workerModels: {},
+  sshUser: {},
+  lanLink: null,
+  lastEventId: null,
 };
 
 const WS_URL = `ws://${location.host}/ws`;
@@ -695,86 +855,508 @@ function animateTopology() {
 }
 
 // ===== HARDWARE CARDS =====
+// The rail refreshes every tick, so cards are updated in place: telemetry is
+// rewritten each time, while a rig's transport pill and model dropdown are only
+// rebuilt when their own data changes (an open <select> would not survive a rebuild).
+function cardPart(card, name) {
+  let el = card.querySelector(`:scope > .hw-${name}`);
+  if (!el) {
+    el = document.createElement('div');
+    el.className = `hw-${name}`;
+    card.appendChild(el);  // callers request parts in document order: head, controls, model, body
+  }
+  return el;
+}
+
+function gpuBlock(gpu) {
+  return `
+    <div class="vram-bar">
+      <div class="vram-bar-header">
+        <span>${esc(gpu.name)} VRAM</span>
+        <span class="tabular">${fmt(gpu.memory_used_gb, 1)} / ${fmt(gpu.memory_total_gb, 1)} GB</span>
+      </div>
+      <div class="vram-bar-track">
+        <div class="vram-bar-fill${gpu.memory_used_pct > 85 ? ' crit' : gpu.memory_used_pct > 70 ? ' warn' : ''}" style="width: ${gpu.memory_used_pct}%"></div>
+      </div>
+    </div>
+    <div class="hw-metrics">
+      <div class="hw-metric">
+        <span class="hw-metric-label">Core Temp</span>
+        <span class="hw-metric-value tabular${gpu.temperature_c > 80 ? ' hot' : gpu.temperature_c > 70 ? ' warn' : ' ok'}">${gpu.temperature_c.toFixed(0)}°C</span>
+      </div>
+      <div class="hw-metric">
+        <span class="hw-metric-label">Power Draw</span>
+        <span class="hw-metric-value tabular">${gpu.power_watts.toFixed(0)}W</span>
+      </div>
+      <div class="hw-metric">
+        <span class="hw-metric-label">Utilization</span>
+        <span class="hw-metric-value tabular${gpu.utilization_pct > 90 ? ' hot' : gpu.utilization_pct > 70 ? ' warn' : ''}">${gpu.utilization_pct.toFixed(0)}%</span>
+      </div>
+      <div class="hw-metric">
+        <span class="hw-metric-label">Free VRAM</span>
+        <span class="hw-metric-value tabular${gpu.memory_free_gb < 1 ? ' hot' : gpu.memory_free_gb < 2 ? ' warn' : ' ok'}">${gpu.memory_free_gb.toFixed(1)}GB</span>
+      </div>
+    </div>`;
+}
+
+function renderRigControls(card, node) {
+  const id = node.id;
+  const routes = node.routes || {};
+  const busy = meshBusy.has(id);
+
+  const ctl = cardPart(card, 'controls');
+  const ctlSig = JSON.stringify([node.transport, routes]);
+  if (ctl.dataset.sig !== ctlSig) {
+    ctl.dataset.sig = ctlSig;
+    ctl.innerHTML = `
+      <div class="hw-controls">
+        <div class="toggle-pill" role="group" aria-label="Preferred transport for ${esc(node.name)}">
+          ${['lan', 'tailscale'].map(t => `
+            <button class="pill-opt${node.transport === t ? ' active' : ''}" data-transport="${t}" ${routes[t] ? '' : 'disabled'}
+                    title="${t === 'lan' ? 'LAN direct' : 'Tailscale E2EE'}: ${esc(routes[t] || 'no route')}">${t === 'lan' ? 'LAN' : 'TS'}</button>
+          `).join('')}
+        </div>
+        <span class="route-note"></span>
+      </div>`;
+    ctl.querySelectorAll('.pill-opt:not(:disabled)').forEach(btn => {
+      btn.onclick = () => switchTransport(id, btn.dataset.transport);
+    });
+  }
+  const note = ctl.querySelector('.route-note');
+  const ip = routes[node.transport];
+  note.textContent = ip ? `via ${ip}${node.ping_ms ? ` · ${Math.round(node.ping_ms)}ms` : ''}` : 'no route';
+  note.className = `route-note${node.agent_online ? ' ok' : ' bad'}`;
+  note.title = `${ip || 'no route'} — ${node.transport === 'lan' ? 'LAN direct' : 'Tailscale E2EE'} is the preferred route${node.agent_online ? '' : ' · worker not answering'}`;
+
+  const info = state.workerModels[id] || {};
+  const available = (info.available || []).filter(m => m && m.model_key);
+  const models = node.loaded_models || [];
+  const current = models[0] || '';
+  const model = cardPart(card, 'model');
+  const modelSig = JSON.stringify([available.map(m => m.model_key), models, !!info.error, info.server?.running, info.lms_installed]);
+  if (model.dataset.sig !== modelSig) {
+    model.dataset.sig = modelSig;
+    const match = available.some(m => m.model_key === current);
+    const placeholder = !available.length || !match
+      ? `<option value="">${esc(current ? `${current} (loaded)` : (info.error ? `lms unavailable` : 'load model…'))}</option>` : '';
+    model.innerHTML = `
+      <div class="hw-model">
+        <span class="hw-metric-label">Loaded Model</span>
+        <div class="hw-model-row">
+          <select class="hw-model-select" aria-label="Model to load on ${esc(node.name)}" ${available.length ? '' : 'disabled'}>
+            ${placeholder}
+            ${available.map(m => `<option value="${esc(m.model_key)}"${m.model_key === current ? ' selected' : ''}>${models.includes(m.model_key) ? '● ' : ''}${esc(m.model_key)}${m.params ? ` · ${esc(m.params)}` : ''}</option>`).join('')}
+          </select>
+          <button class="pill-btn danger" title="Unload the current model"${current ? '' : 'disabled'}>EJECT</button>
+          ${info.server && info.server.running === false ? `<button class="pill-btn start" title="Start the LM Studio server on this rig">SRV ▶</button>` : ''}
+        </div>
+      </div>`;
+    const select = model.querySelector('select');
+    select.onchange = () => { if (select.value) runControl(id, { action: 'load', model: select.value }, `Loading ${select.value}`); };
+    model.querySelector('.danger').onclick = () => runControl(id, { action: 'unload', model: current }, `Unloading ${current}`);
+    const start = model.querySelector('.start');
+    if (start) start.onclick = () => runControl(id, { action: 'server_start' }, 'Starting LM Studio server');
+  }
+  const select = model.querySelector('select');
+  if (select) select.disabled = busy || !available.length;
+  const eject = model.querySelector('.danger');
+  if (eject) eject.disabled = busy || !current;
+}
+
 function renderHardware() {
   const rail = $('#hardwareRail');
   const gpusByNode = {};
-  state.gpus.forEach(g => {
-    if (!gpusByNode[g.node]) gpusByNode[g.node] = [];
-    gpusByNode[g.node].push(g);
+  state.gpus.forEach(g => { (gpusByNode[g.node_id] ||= []).push(g); });
+  const nodeById = {};
+  state.nodes.forEach(n => { nodeById[n.id] = n; });
+
+  // Static nodes need live GPU metrics to earn a card; paired rigs show even while silent.
+  const order = [...new Set([...Object.keys(gpusByNode), ...state.nodes.filter(n => n.paired).map(n => n.id)])];
+  [...rail.children].forEach(card => { if (!order.includes(card.dataset.nodeId)) card.remove(); });
+
+  order.forEach((id, index) => {
+    const node = nodeById[id] || { id, name: (gpusByNode[id] || [])[0]?.node, ip: '' };
+    const gpus = gpusByNode[id] || [];
+    let card = rail.querySelector(`.hw-card[data-node-id="${CSS.escape(id)}"]`);
+    if (!card) {
+      card = document.createElement('article');
+      card.className = 'hw-card';
+      card.dataset.nodeId = id;
+      card.addEventListener('mouseenter', e => showCardTooltip(e, card));
+      card.addEventListener('mouseleave', hideTooltip);
+      card.addEventListener('mousemove', positionTooltip);
+    }
+    rail.insertBefore(card, rail.children[index] || null);
+
+    const models = node.loaded_models || [];
+    const lmOffline = node.paired && node.online === false;
+    card.classList.toggle('mutex-active', gpus.some(g => g.mutex_active));
+
+    const head = cardPart(card, 'head');
+    head.innerHTML = `
+      <header class="hw-card-header">
+        <div>
+          <div class="hw-node-name">${esc(node.name)}${node.paired ? ' <span class="badge badge-accent">RIG</span>' : ''}</div>
+          <div class="hw-node-ip tabular">${esc(node.ip || '—')}${node.transport === 'lan' && node.tailscale_ip ? ` <span style="opacity:0.6">/ ${esc(node.tailscale_ip)}</span>` : ''}</div>
+        </div>
+        <span class="hw-model-badge${models.length === 0 ? ' idle' : ''}" title="${esc(models.join(', '))}">${esc(models[0] || (lmOffline ? 'lm offline' : 'no model'))}${models.length > 1 ? ` +${models.length - 1}` : ''}</span>
+      </header>`;
+
+    if (node.paired) {
+      ensureWorkerModels(id);
+      renderRigControls(card, node);
+    } else {
+      card.querySelector(':scope > .hw-controls')?.remove();
+      card.querySelector(':scope > .hw-model')?.remove();
+    }
+
+    const body = cardPart(card, 'body');
+    if (gpus.length) {
+      body.innerHTML = gpus.map(gpuBlock).join('');
+    } else {
+      body.innerHTML = `<div class="hw-empty${node.paired && !node.agent_online ? ' bad' : ''}">${
+        node.paired ? (node.agent_online ? 'Waiting for telemetry…' : 'Worker not answering') : 'No GPU metrics'}</div>`;
+    }
   });
+}
 
-  const nodeMap = {};
-  state.nodes.forEach(n => nodeMap[n.name] = n);
+function showCardTooltip(e, card) {
+  const node = state.nodes.find(n => n.id === card.dataset.nodeId);
+  if (!node) return;
+  const gpus = state.gpus.filter(g => g.node_id === node.id);
+  const routes = node.routes || {};
+  showTooltip(e, `
+    <strong>${esc(node.name)}</strong>
+    ${node.paired ? `
+      <div class="row"><span>LAN route</span><span>${esc(routes.lan || '—')}${node.rtt_ms?.lan ? ` · ${Math.round(node.rtt_ms.lan)}ms` : ''}</span></div>
+      <div class="row"><span>Tailscale route</span><span>${esc(routes.tailscale || '—')}${node.rtt_ms?.tailscale ? ` · ${Math.round(node.rtt_ms.tailscale)}ms` : ''}</span></div>
+      <div class="row"><span>Preferred</span><span>${node.transport === 'lan' ? 'LAN direct' : 'Tailscale E2EE'}</span></div>
+      <div class="row"><span>Worker</span><span>${node.agent_online ? 'Answering' : 'Silent'}</span></div>
+    ` : `
+      <div class="row"><span>Address</span><span>${esc(node.ip)}</span></div>
+    `}
+    <div class="row"><span>Status</span><span>${node.online ? 'Online' : 'Offline'}</span></div>
+    <div class="row"><span>Ping</span><span>${node.ping_ms ? `${Math.round(node.ping_ms)}ms` : '?'}</span></div>
+    <div class="row"><span>Models</span><span>${esc(node.loaded_models?.join(', ') || 'none')}</span></div>
+    ${gpus.map(g => `
+      <div class="row"><span>${esc(g.name)}</span><span>${fmt(g.memory_used_gb,1)}/${fmt(g.memory_total_gb,1)}GB • ${g.temperature_c.toFixed(0)}°C • ${g.power_watts.toFixed(0)}W</span></div>
+    `).join('')}
+  `);
+}
 
-  rail.innerHTML = Object.entries(gpusByNode).map(([nodeName, gpus]) => {
-    const node = nodeMap[nodeName];
-    const online = node?.online !== false;
-    const models = node?.loaded_models || [];
-    const mutexActive = gpus.some(g => g.mutex_active);
+// ===== MESH: discovery, pairing, worker control =====
+const MESH_TONES = {
+  peer_found: 'ok', paired: 'ok', agent_up: 'ok', models_changed: 'ok',
+  peer_lost: 'warn', unpaired: 'warn', agent_down: 'warn', transport_change: 'info',
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const meshBusy = new Set();
+let pairingToken = null;
 
-    return `
-      <article class="hw-card${mutexActive ? ' mutex-active' : ''}" data-node="${nodeName}">
-        <header class="hw-card-header">
-          <div>
-            <div class="hw-node-name">${nodeName}</div>
-            <div class="hw-node-ip">${node?.ip || '—'}</div>
-          </div>
-          <span class="hw-model-badge${models.length === 0 ? ' idle' : ''}">${models[0] || 'no model'}${models.length > 1 ? ` +${models.length - 1}` : ''}</span>
-        </header>
-        ${gpus.map(gpu => `
-          <div class="vram-bar">
-            <div class="vram-bar-header">
-              <span>${gpu.name} VRAM</span>
-              <span class="tabular">${fmt(gpu.memory_used_gb, 1)} / ${fmt(gpu.memory_total_gb, 1)} GB</span>
-            </div>
-            <div class="vram-bar-track">
-              <div class="vram-bar-fill${gpu.memory_used_pct > 85 ? ' crit' : gpu.memory_used_pct > 70 ? ' warn' : ''}" style="width: ${gpu.memory_used_pct}%"></div>
-            </div>
-          </div>
-          <div class="hw-metrics">
-            <div class="hw-metric">
-              <span class="hw-metric-label">Core Temp</span>
-              <span class="hw-metric-value tabular${gpu.temperature_c > 80 ? ' hot' : gpu.temperature_c > 70 ? ' warn' : ' ok'}">${gpu.temperature_c.toFixed(0)}°C</span>
-            </div>
-            <div class="hw-metric">
-              <span class="hw-metric-label">Power Draw</span>
-              <span class="hw-metric-value tabular">${gpu.power_watts.toFixed(0)}W</span>
-            </div>
-            <div class="hw-metric">
-              <span class="hw-metric-label">Utilization</span>
-              <span class="hw-metric-value tabular${gpu.utilization_pct > 90 ? ' hot' : gpu.utilization_pct > 70 ? ' warn' : ''}">${gpu.utilization_pct.toFixed(0)}%</span>
-            </div>
-            <div class="hw-metric">
-              <span class="hw-metric-label">Free VRAM</span>
-              <span class="hw-metric-value tabular${gpu.memory_free_gb < 1 ? ' hot' : gpu.memory_free_gb < 2 ? ' warn' : ' ok'}">${gpu.memory_free_gb.toFixed(1)}GB</span>
-            </div>
-          </div>
-        `).join('')}
-      </article>
-    `;
-  }).join('');
+// Every node-management call goes through here: it adds the LAN API token when
+// the HUD is opened over the network and unwraps the orchestrator's error shape.
+async function meshFetch(path, options = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (state.apiKey) headers['X-API-Key'] = state.apiKey;
+  const send = () => fetch(path, { ...options, headers });
+  let res = await send();
+  if (res.status === 401) {
+    state.apiKey = window.prompt('This HUD is open over the network. Enter the swarm API token to manage rigs:');
+    if (!state.apiKey) throw new Error('API token required');
+    localStorage.setItem('swarmApiKey', state.apiKey);
+    headers['X-API-Key'] = state.apiKey;
+    res = await send();
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = body.detail ?? body;
+    throw new Error(typeof detail === 'string' ? detail : (detail.detail || detail.error || detail.message || `HTTP ${res.status}`));
+  }
+  return body;
+}
 
-  // Add tooltip listeners
-  $$('.hw-card', rail).forEach(card => {
-    card.addEventListener('mouseenter', e => {
-      const nodeName = card.dataset.node;
-      const node = state.nodes.find(n => n.name === nodeName);
-      if (!node) return;
-      const gpus = state.gpus.filter(g => g.node === nodeName);
-      showTooltip(e, `
-        <strong>${nodeName}</strong>
-        <div class="row"><span>Tailscale IP</span><span>${node.ip}</span></div>
-        <div class="row"><span>Status</span><span>${node.online ? 'Online' : 'Offline'}</span></div>
-        <div class="row"><span>Ping</span><span>${node.ping_ms?.toFixed(0) || '?'}ms</span></div>
-        <div class="row"><span>Models</span><span>${node.loaded_models?.join(', ') || 'none'}</span></div>
-        ${gpus.map(g => `
-          <div class="row"><span>${g.name}</span><span>${fmt(g.memory_used_gb,1)}/${fmt(g.memory_total_gb,1)}GB • ${g.temperature_c.toFixed(0)}°C • ${g.power_watts.toFixed(0)}W</span></div>
-        `).join('')}
-      `);
-    });
-    card.addEventListener('mouseleave', hideTooltip);
-    card.addEventListener('mousemove', positionTooltip);
+function toast(tone, title, message, ms = 6000) {
+  const stack = $('#toastStack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.className = `toast ${tone}`;
+  el.innerHTML = `<div class="toast-title">${esc(title)}</div><div class="toast-body">${esc(message)}</div>`;
+  stack.appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 350); }, ms);
+  while (stack.children.length > 4) stack.firstElementChild.remove();
+}
+
+const nodeName = id => state.nodes.find(n => n.id === id)?.name || id.slice(0, 8);
+
+// ----- header badge + discovery events -----
+
+function renderMeshBadge() {
+  const peers = (state.mesh?.peers || []).filter(p => p.agent && !p.foreign_controller);
+  const lan = peers.filter(p => p.routes?.lan).length;
+  const mesh = peers.filter(p => p.routes?.tailscale && !p.routes?.lan).length;
+  $('#meshLan').textContent = lan;
+  $('#meshMesh').textContent = mesh;
+  $('#linkRigBtn .count').textContent = `(${lan + mesh})`;
+  $('#meshBadge').title = `Unclaimed rigs: ${lan + mesh} (LAN ${lan} · mesh ${mesh})`;
+}
+
+function handleMeshEvents() {
+  const events = state.mesh?.events || [];
+  if (state.lastEventId === null) { state.lastEventId = events.at(-1)?.id ?? 0; return; }
+  for (const ev of events) {
+    if (ev.id <= state.lastEventId) continue;
+    state.lastEventId = ev.id;
+    toast(MESH_TONES[ev.kind] || 'info', `${(ev.kind || 'event').replace(/_/g, ' ')} · ${ev.hostname || (ev.node_id || '').slice(0, 8)}`, ev.detail);
+  }
+}
+
+// ----- paired-rig controls -----
+
+function ensureWorkerModels(id) {
+  const info = state.workerModels[id];
+  if (info && (info.pending || Date.now() - info.at < 15000)) return;
+  state.workerModels[id] = { ...(info || {}), pending: true, at: Date.now() };
+  meshFetch(`/api/nodes/${encodeURIComponent(id)}/models`)
+    .then(data => { state.workerModels[id] = { ...data, at: Date.now(), pending: false }; })
+    .catch(err => { state.workerModels[id] = { ...(state.workerModels[id] || {}), pending: false, at: Date.now() - 10000, error: String(err.message || err) }; });
+}
+
+async function runControl(id, body, label) {
+  if (meshBusy.has(id)) return;
+  meshBusy.add(id);
+  toast('info', nodeName(id), `${label}…`, 2500);
+  try {
+    await meshFetch(`/api/nodes/${encodeURIComponent(id)}/control`, { method: 'POST', body: JSON.stringify(body) });
+    delete state.workerModels[id];  // the loaded set just changed; fetch it fresh on the next tick
+  } catch (err) {
+    toast('error', `${nodeName(id)} — action failed`, err.message, 14000);
+  } finally {
+    meshBusy.delete(id);
+  }
+}
+
+function switchTransport(id, transport) {
+  if (meshBusy.has(id)) return;
+  meshBusy.add(id);
+  meshFetch(`/api/nodes/${encodeURIComponent(id)}/switch-interface`, { method: 'POST', body: JSON.stringify({ transport }) })
+    .then(() => toast('info', nodeName(id), `Preferred route switched to ${transport === 'lan' ? 'LAN direct' : 'Tailscale E2EE'}`))
+    .catch(err => toast('error', `${nodeName(id)} — switch failed`, err.message, 10000))
+    .finally(() => meshBusy.delete(id));
+}
+
+// ----- "+ LINK RIG" modal -----
+
+const lanLabel = () => state.lanLink >= 1000 ? 'LAN GIGABIT' : state.lanLink ? `LAN ${state.lanLink}M` : 'LAN';
+const bootstrapCommand = () => `curl -s http://${state.controllerLanIp || '<controller-lan-ip>'}:${state.bootstrapPort}/bootstrap.py | python3 - --token ${pairingToken?.token || '<token>'}`;
+
+function transportBadge(p, transport) {
+  const ip = p.routes?.[transport];
+  if (!ip) return '';
+  const down = p.reachable?.[transport] === false;
+  const rtt = p.rtt_ms?.[transport];
+  const label = transport === 'lan' ? lanLabel() : `Tailscale E2EE · ${p.direct ? 'direct' : 'relay'}`;
+  const tail = down ? 'unreachable' : rtt ? `${rtt < 10 ? rtt.toFixed(1) : Math.round(rtt)} ms` : 'probing';
+  return `<span class="transport-badge ${transport}${down ? ' off' : ''}" title="${esc(ip)}">${label} · ${tail}</span>`;
+}
+
+function sshRow(p) {
+  const routes = Object.keys(p.routes || {}).filter(t => p.routes[t]);
+  if (!routes.length) return '';
+  return `
+    <div class="tool-row">
+      <label>SSH user</label>
+      <input type="text" placeholder="username" value="${esc(state.sshUser[p.node_id] || '')}" data-ssh="${esc(p.node_id)}" autocomplete="off">
+      ${routes.map(t => `<button class="btn btn-secondary btn-sm" data-ssh-boot="${esc(p.node_id)}" data-transport="${t}">${t === 'lan' ? 'SSH install · LAN' : 'Tailscale SSH'}</button>`).join('')}
+    </div>`;
+}
+
+function peerCard(p) {
+  const pairable = t => p.routes?.[t] && p.reachable?.[t] !== false;
+  return `
+    <div class="peer-card" data-node-id="${esc(p.node_id)}">
+      <div>
+        <div class="peer-name">${esc(p.hostname)}${p.foreign_controller ? '<span class="badge badge-muted">paired elsewhere</span>' : ''}</div>
+        <div class="peer-meta">${esc(p.gpu || 'GPU unknown')} · ${p.vram_total_gb ? `${p.vram_total_gb} GB VRAM` : 'VRAM unknown'}${p.os ? ` · ${esc(p.os)}` : ''} · ${esc(p.node_id.slice(0, 12))}</div>
+        <div class="peer-routes">${transportBadge(p, 'lan')}${transportBadge(p, 'tailscale')}</div>
+      </div>
+      <div class="peer-actions">
+        ${p.foreign_controller ? `<span class="modal-hint">Run <code>worker_agent.py --reset</code> on it to re-pair.</span>` : ['lan', 'tailscale'].map(t => `
+          <button class="btn ${t === 'lan' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-pair="${esc(p.node_id)}" data-transport="${t}" ${pairable(t) ? '' : 'disabled'}>
+            Pair via ${t === 'lan' ? 'LAN' : 'Tailscale'}
+          </button>`).join('')}
+      </div>
+      ${sshRow(p)}
+    </div>`;
+}
+
+function deviceRow(p) {
+  const lan = (p.lan_ips || [])[0];
+  const ts = (p.tailscale_ips || [])[0];
+  return `
+    <div class="peer-card" data-node-id="${esc(p.node_id)}">
+      <div>
+        <div class="peer-name" style="color:var(--text-secondary)">${esc(p.hostname)}</div>
+        <div class="peer-meta">${[lan, ts].filter(Boolean).map(esc).join(' · ')}${p.os ? ` · ${esc(p.os)}` : ''} · ${p.tailscale_online ? 'online' : 'offline'}</div>
+      </div>
+      <div class="peer-actions"><span class="badge badge-muted">no daemon</span></div>
+      ${sshRow(p)}
+    </div>`;
+}
+
+const stripItem = (label, value, cls, title = '') =>
+  `<div class="status-item" title="${esc(title)}"><span class="status-label">${label}</span><span class="status-value ${cls}">${value}</span></div>`;
+
+function renderLinkRig() {
+  const overlay = $('#linkRigOverlay');
+  if (overlay.hidden) return;
+  // Never rebuild the form under someone who is typing in it.
+  if (document.activeElement?.tagName === 'INPUT' && document.activeElement.closest('#linkRigBody')) return;
+  const m = state.mesh;
+  const body = $('#linkRigBody');
+  if (!m) {
+    body.innerHTML = `
+      <div>
+        <h3 class="modal-section-title">Orchestrator offline</h3>
+        <p class="modal-hint">The router process that owns pairing is not running. Start it with <code>./launch-swarm.sh router</code> and this panel will pick it up automatically.</p>
+      </div>`;
+    return;
+  }
+  const peers = m.peers || [];
+  const agents = peers.filter(p => p.agent);
+  const bare = peers.filter(p => !p.agent);
+  const ttl = pairingToken ? Math.max(0, Math.round((new Date(pairingToken.expires_at) - Date.now()) / 60000)) : null;
+  body.innerHTML = `
+    <div class="status-strip">
+      ${stripItem('mDNS', m.mdns ? 'Enabled' : 'Disabled', m.mdns ? 'enabled' : 'disabled', m.mdns ? '' : 'pip install zeroconf on the orchestrator')}
+      ${stripItem('Tailscale', m.tailscale ? 'Online' : m.tailscale_state === 'missing' ? 'Not installed' : 'Unavailable', m.tailscale ? 'enabled' : 'disabled')}
+      ${stripItem('Air-Gap', 'Enforced', 'accent', `Only ${(m.kill_switch?.allowed || []).join(', ')}; all public addresses are hard-blocked`)}
+      ${stripItem('Cluster Secret', m.cluster_secret_configured ? 'Set' : 'Not set', m.cluster_secret_configured ? 'enabled' : 'disabled', 'mesh.cluster_secret: one-click pairing for LAN-only machines')}
+    </div>
+    <div>
+      <h3 class="modal-section-title">Bootstrap a new rig <span class="accent">◆</span></h3>
+      <div class="cmd-block"><code id="bootCmd">${esc(bootstrapCommand())}</code><button class="btn btn-secondary btn-sm" id="copyBootCmd">Copy</button></div>
+      <p class="modal-hint" style="margin-top:8px">
+        Run it on any LAN or Tailscale machine with LM Studio installed. It installs the worker, which appears below within seconds.
+        ${pairingToken ? `Token is single-use and expires in ${ttl} min.` : '<span style="color:var(--accent-amber)">Minting a pairing token… if this persists, the orchestrator is down.</span>'}
+      </p>
+    </div>
+    <div>
+      <h3 class="modal-section-title">Discovered rigs <span class="accent">◆</span>
+        ${m.cluster_secret_configured ? `<button class="btn btn-secondary btn-sm" id="autoPairBtn">Auto-pair LAN</button>` : ''}
+      </h3>
+      ${agents.length
+        ? `<div class="peer-list">${agents.map(peerCard).join('')}</div>`
+        : `<p class="modal-hint">No unclaimed rigs yet. A rig shows up here the moment its worker starts.</p>`}
+    </div>
+    <div>
+      <h3 class="modal-section-title">Mesh devices without the daemon <span class="accent">◆</span></h3>
+      ${bare.length
+        ? `<div class="peer-list">${bare.map(deviceRow).join('')}</div>`
+        : `<p class="modal-hint">None.</p>`}
+    </div>
+    <div>
+      <h3 class="modal-section-title">Manual pairing</h3>
+      <div class="manual-row">
+        <input id="manualHost" placeholder="host or IP (LAN or 100.x)">
+        <input id="manualPort" placeholder="8765" inputmode="numeric">
+        <input id="manualToken" placeholder="pairing token" type="password" autocomplete="off">
+        <button class="btn btn-secondary btn-sm" id="manualPairBtn">Pair</button>
+      </div>
+    </div>`;
+  $('#copyBootCmd').onclick = () => navigator.clipboard?.writeText(bootstrapCommand()).then(() => toast('ok', 'Copied', 'Bootstrap command is on the clipboard'));
+  $('#autoPairBtn')?.addEventListener('click', autoPair);
+  $('#manualPairBtn').onclick = pairManual;
+  body.querySelectorAll('[data-pair]').forEach(btn => {
+    btn.onclick = () => pairPeer(btn.dataset.pair, btn.dataset.transport, btn);
   });
+  body.querySelectorAll('[data-ssh-boot]').forEach(btn => {
+    btn.onclick = () => sshBootstrap(btn.dataset.sshBoot, btn.dataset.transport, btn);
+  });
+  body.querySelectorAll('[data-ssh]').forEach(input => {
+    input.oninput = () => { state.sshUser[input.dataset.ssh] = input.value; };
+  });
+}
+
+function openLinkRig() {
+  $('#linkRigOverlay').hidden = false;
+  renderLinkRig();
+  mintPairingToken();
+  (state.mesh?.peers || []).filter(p => p.agent).forEach(peer => {   // fresh RTT for the transport badges
+    meshFetch(`/api/nodes/${encodeURIComponent(peer.node_id)}/probe`, { method: 'POST' })
+      .then(data => {
+        const routes = data.routes || {};
+        peer.rtt_ms = Object.fromEntries(Object.entries(routes).filter(([, r]) => r.ok).map(([t, r]) => [t, r.rtt_ms]));
+        peer.reachable = Object.fromEntries(Object.entries(routes).map(([t, r]) => [t, r.ok]));
+      })
+      .catch(() => {});
+  });
+}
+function closeLinkRig() { $('#linkRigOverlay').hidden = true; }
+
+function mintPairingToken() {
+  meshFetch('/api/nodes/pairing-token', { method: 'POST' })
+    .then(data => { pairingToken = data; renderLinkRig(); })
+    .catch(err => toast('error', 'Could not mint a pairing token', err.message, 8000));
+}
+
+async function pairPeer(nodeId, transport, btn) {
+  // The peer leaves the unclaimed list on success, so read its name first.
+  const hostname = state.mesh?.peers.find(p => p.node_id === nodeId)?.hostname || nodeId.slice(0, 8);
+  btn.disabled = true;
+  btn.textContent = 'Pairing…';
+  try {
+    await meshFetch('/api/nodes/pair', { method: 'POST', body: JSON.stringify({ node_id: nodeId, transport }) });
+    toast('ok', 'Rig linked', `${hostname} paired over ${transport === 'lan' ? 'LAN direct' : 'Tailscale E2EE'}`);
+    mintPairingToken();   // the token was consumed
+  } catch (err) {
+    toast('error', 'Pairing failed', err.message, 12000);
+    btn.disabled = false;
+    btn.textContent = `Pair via ${transport === 'lan' ? 'LAN' : 'Tailscale'}`;
+  }
+}
+
+async function pairManual() {
+  const btn = $('#manualPairBtn');
+  const host = $('#manualHost').value.trim();
+  const port = parseInt($('#manualPort').value, 10) || undefined;
+  const token = $('#manualToken').value.trim() || undefined;
+  if (!host) return toast('warn', 'Manual pairing', 'Enter a host');
+  btn.disabled = true;
+  try {
+    await meshFetch('/api/nodes/pair', { method: 'POST', body: JSON.stringify({ host, port, token }) });
+    toast('ok', 'Rig linked', `${host} paired`);
+    $('#manualHost').value = ''; $('#manualToken').value = '';
+  } catch (err) {
+    toast('error', 'Pairing failed', err.message, 12000);
+  } finally { btn.disabled = false; }
+}
+
+async function autoPair() {
+  const btn = $('#autoPairBtn');
+  btn.disabled = true;
+  try {
+    const result = await meshFetch('/api/nodes/auto-pair', { method: 'POST' });
+    const n = result.paired?.length || 0;
+    toast(n ? 'ok' : 'warn', 'Auto-pair', `${n} rig(s) paired${result.failed?.length ? `, ${result.failed.length} failed: ${result.failed[0].error}` : ''}`, 10000);
+  } catch (err) {
+    toast('error', 'Auto-pair failed', err.message, 10000);
+  } finally { btn.disabled = false; }
+}
+
+async function sshBootstrap(nodeId, transport, btn) {
+  const user = (state.sshUser[nodeId] || '').trim();
+  if (!user) return toast('warn', 'SSH bootstrap', 'Enter the SSH username first');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Installing…';
+  toast('info', nodeName(nodeId), `Installing the worker over ${transport === 'lan' ? 'SSH' : 'Tailscale SSH'} — this can take a minute`, 4000);
+  try {
+    const result = await meshFetch('/api/nodes/ssh-bootstrap', { method: 'POST', body: JSON.stringify({ node_id: nodeId, ssh_user: user, transport }) });
+    if (result.ok) toast('ok', 'Worker installed', `${result.target}: ${result.stdout.trim().split('\n').pop() || 'done'}`, 10000);
+    else toast('error', 'SSH bootstrap failed', `${result.target}: ${(result.stderr || result.stdout).trim().split('\n').pop() || `exit ${result.exit_code}`}`, 16000);
+  } catch (err) {
+    toast('error', 'SSH bootstrap failed', err.message, 16000);
+  } finally { btn.disabled = false; btn.textContent = label; }
 }
 
 // ===== EVENT FEED =====
@@ -1293,12 +1875,19 @@ function renderAll(data) {
   state.logs = data.logs || [];
   state.discovered = data.discovered || [];
   state.lan_config = data.lan_config || {};
+  state.mesh = data.mesh || null;
+  state.lanLink = data.lan_link_mbps || null;
+  state.controllerLanIp = data.controller_lan_ip;
+  state.bootstrapPort = data.bootstrap_port;
 
   updateHeaderGauges();
   renderHardware();
   renderEvents();
   renderLogs();
   renderNetwork();
+  renderMeshBadge();
+  handleMeshEvents();
+  renderLinkRig();
   // Topology renders via animation loop
 }
 
@@ -1373,6 +1962,10 @@ function init() {
   window.addEventListener('resize', () => { resizeCanvas(); drawSparkline(); });
   connectWS();
   animateTopology();
+  $('#linkRigBtn').addEventListener('click', openLinkRig);
+  $('#linkRigClose').addEventListener('click', closeLinkRig);
+  $('#linkRigOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeLinkRig(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLinkRig(); });
 }
 
 if (document.readyState === 'loading') {

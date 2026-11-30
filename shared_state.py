@@ -96,6 +96,14 @@ class SharedState:
             import redis.asyncio as redis
             self._redis = redis.from_url(self.config.url or "redis://127.0.0.1:6379/0")
             await self._init_redis()
+            # Fallback: ensure SQLite pragmas if Redis fails later
+            if not self._db:
+                Path(self.config.path).parent.mkdir(parents=True, exist_ok=True)
+                self._db = await aiosqlite.connect(self.config.path)
+                self._db.row_factory = aiosqlite.Row
+                await self._db.execute("PRAGMA journal_mode=WAL")
+                await self._db.execute("PRAGMA synchronous=NORMAL")
+                await self._db.execute("PRAGMA busy_timeout=5000")
 
     async def close(self):
         if self._db:
@@ -209,47 +217,59 @@ class SharedState:
         artifact_id: str | None = None,
     ) -> Artifact:
         """Store or update an artifact. Returns the artifact with its ID."""
-        async with self._lock:
-            artifact_id = artifact_id or str(uuid.uuid4())
-            now = datetime.now(UTC).isoformat()
-            value_json = json.dumps(value) if artifact_type == "json" else str(value)
-            metadata_json = json.dumps(metadata or {})
-            tags_json = json.dumps(tags or [])
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                async with self._lock:
+                    artifact_id = artifact_id or str(uuid.uuid4())
+                    now = datetime.now(UTC).isoformat()
+                    value_json = json.dumps(value) if artifact_type == "json" else str(value)
+                    metadata_json = json.dumps(metadata or {})
+                    tags_json = json.dumps(tags or [])
 
-            if self.config.type == "sqlite":
-                cursor = await self._db.execute(
-                    "SELECT version FROM artifacts WHERE id = ?", (artifact_id,)
+                    if self.config.type == "sqlite":
+                        cursor = await self._db.execute(
+                            "SELECT version FROM artifacts WHERE id = ?", (artifact_id,)
+                        )
+                        row = await cursor.fetchone()
+                        if row:
+                            version = row["version"] + 1
+                            await self._db.execute("""
+                                UPDATE artifacts SET
+                                    key = ?, value = ?, artifact_type = ?, metadata = ?,
+                                    updated_at = ?, version = ?, tags = ?
+                                WHERE id = ?
+                            """, (key, value_json, artifact_type, metadata_json, now, version, tags_json, artifact_id))
+                        else:
+                            version = 1
+                            await self._db.execute("""
+                                INSERT INTO artifacts (id, key, value, artifact_type, metadata, created_at, updated_at, version, tags)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """, (artifact_id, key, value_json, artifact_type, metadata_json, now, now, version, tags_json))
+                        await self._db.commit()
+                    else:
+                        version = 1
+
+                return Artifact(
+                    id=artifact_id,
+                    key=key,
+                    value=value,
+                    artifact_type=artifact_type,
+                    metadata=metadata or {},
+                    created_at=datetime.fromisoformat(now),
+                    updated_at=datetime.fromisoformat(now),
+                    version=version,
+                    tags=tags or [],
                 )
-                row = await cursor.fetchone()
-                if row:
-                    version = row["version"] + 1
-                    await self._db.execute("""
-                        UPDATE artifacts SET
-                            key = ?, value = ?, artifact_type = ?, metadata = ?,
-                            updated_at = ?, version = ?, tags = ?
-                        WHERE id = ?
-                    """, (key, value_json, artifact_type, metadata_json, now, version, tags_json, artifact_id))
-                else:
-                    version = 1
-                    await self._db.execute("""
-                        INSERT INTO artifacts (id, key, value, artifact_type, metadata, created_at, updated_at, version, tags)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, (artifact_id, key, value_json, artifact_type, metadata_json, now, now, version, tags_json))
-                await self._db.commit()
-            else:
-                version = 1
-
-            return Artifact(
-                id=artifact_id,
-                key=key,
-                value=value,
-                artifact_type=artifact_type,
-                metadata=metadata or {},
-                created_at=datetime.fromisoformat(now),
-                updated_at=datetime.fromisoformat(now),
-                version=version,
-                tags=tags or [],
-            )
+            except Exception as e:
+                if isinstance(e, sqlite3.OperationalError) and e.sqlite_errorcode == 5:  # SQLITE_BUSY
+                    await asyncio.sleep(0.1 * (attempt + 1))
+                    continue
+                if "database is locked" in str(e) or "SQLITE_BUSY" in str(e):
+                    await asyncio.sleep(0.1 * (attempt + 1))
+                    continue
+                raise
+        raise RuntimeError("Failed to acquire DB lock after retries")
 
     async def get(self, artifact_id: str) -> Artifact | None:
         """Retrieve artifact by ID."""
@@ -337,9 +357,14 @@ class SharedState:
 
     # ===== API Token Methods =====
 
+    def _hash_token(self, token: str) -> str:
+        """Hash a token for storage."""
+        return hashlib.sha256(token.encode()).hexdigest()
+
     async def create_api_token(self, name: str, expires_days: int | None = None) -> APIToken:
         """Create a new API token."""
         token_value = secrets.token_urlsafe(32)
+        token_hash = self._hash_token(token_value)
         token_id = str(uuid.uuid4())
         now = datetime.now(UTC)
         expires_at = None
@@ -352,12 +377,12 @@ class SharedState:
                 await self._db.execute("""
                     INSERT INTO api_tokens (id, token, name, created_at, expires_at, active)
                     VALUES (?, ?, ?, ?, ?, 1)
-                """, (token_id, token_value, name, now.isoformat(), expires_at.isoformat() if expires_at else None))
+                """, (token_id, token_hash, name, now.isoformat(), expires_at.isoformat() if expires_at else None))
                 await self._db.commit()
 
         return APIToken(
             id=token_id,
-            token=token_value,
+            token=token_value,  # Return plaintext only once
             name=name,
             created_at=now,
             expires_at=expires_at,
@@ -365,10 +390,11 @@ class SharedState:
         )
 
     async def get_api_token(self, token: str) -> APIToken | None:
-        """Get API token by value."""
+        """Get API token by value (compares hash)."""
+        token_hash = self._hash_token(token)
         if self.config.type == "sqlite":
             cursor = await self._db.execute(
-                "SELECT * FROM api_tokens WHERE token = ? AND active = 1", (token,)
+                "SELECT * FROM api_tokens WHERE token = ? AND active = 1", (token_hash,)
             )
             row = await cursor.fetchone()
             if not row:
@@ -377,7 +403,7 @@ class SharedState:
         return None
 
     async def list_api_tokens(self) -> list[APIToken]:
-        """List all API tokens."""
+        """List all API tokens (returns masked tokens)."""
         if self.config.type == "sqlite":
             cursor = await self._db.execute(
                 "SELECT * FROM api_tokens ORDER BY created_at DESC"
@@ -388,11 +414,12 @@ class SharedState:
 
     async def update_api_token_last_used(self, token: str) -> bool:
         """Update last_used timestamp for a token."""
+        token_hash = self._hash_token(token)
         async with self._lock:
             if self.config.type == "sqlite":
                 cursor = await self._db.execute("""
                     UPDATE api_tokens SET last_used = ? WHERE token = ?
-                """, (datetime.now(UTC).isoformat(), token))
+                """, (datetime.now(UTC).isoformat(), token_hash))
                 await self._db.commit()
                 return cursor.rowcount > 0
         return False
@@ -420,9 +447,12 @@ class SharedState:
         return False
 
     def _row_to_api_token(self, row: sqlite3.Row) -> APIToken:
+        # Token is stored as hash; return masked version for listings
+        token_hash = row["token"]
+        masked = f"{token_hash[:8]}...{token_hash[-4:]}" if len(token_hash) > 12 else "****"
         return APIToken(
             id=row["id"],
-            token=row["token"],
+            token=masked,
             name=row["name"],
             created_at=datetime.fromisoformat(row["created_at"]),
             last_used=datetime.fromisoformat(row["last_used"]) if row["last_used"] else None,

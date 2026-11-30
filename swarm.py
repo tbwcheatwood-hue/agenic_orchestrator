@@ -6,7 +6,7 @@ import logging
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, UTC
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -16,9 +16,9 @@ from openai import AsyncOpenAI
 
 from config import get_config, NodeConfig
 from circuit_breaker import CircuitBreaker, get_circuit_breaker
-from mcp_router import MCPRouter, ToolCall, get_mcp_router
+from mcp_router import MCPRouter, ToolCall, get_mcp_router, close_mcp_router
 from router import Router, get_telemetry
-from shared_state import Artifact, SharedState, get_shared_state
+from shared_state import Artifact, SharedState, get_shared_state, close_shared_state
 from telemetry import TelemetryAggregator
 
 logger = logging.getLogger(__name__)
@@ -56,6 +56,125 @@ class SwarmNode:
     artifact_id: str | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
+
+
+@dataclass
+class JudgeVerdict:
+    """Structured verdict from a judge."""
+    judge_id: str
+    verdict: str  # "PASS", "FAIL", "CONDITIONAL", "UNCERTAIN"
+    confidence: float  # 0.0 - 1.0
+    evidence: list[str] = field(default_factory=list)
+    concerns: list[str] = field(default_factory=list)
+    raw_output: str = ""
+    
+    def agrees_with(self, other: "JudgeVerdict") -> bool:
+        """Check if this verdict agrees with another on the core verdict."""
+        return self.verdict == other.verdict
+
+
+@dataclass
+class ConsensusResult:
+    """Result of consensus evaluation."""
+    reached: bool
+    verdict: str | None  # The agreed verdict if reached
+    agreement_ratio: float
+    verdicts: list[JudgeVerdict]
+    disagreements: list[dict] = field(default_factory=list)
+    escalation_needed: bool = False
+
+
+def parse_judge_output(output: str, judge_id: str) -> JudgeVerdict:
+    """Parse a judge's output into a structured verdict."""
+    # Try to extract structured verdict from output
+    verdict = "UNCERTAIN"
+    confidence = 0.5
+    evidence = []
+    concerns = []
+    
+    lines = output.strip().split("\n")
+    for line in lines:
+        line_lower = line.lower().strip()
+        if line_lower.startswith("verdict:"):
+            v = line.split(":", 1)[1].strip().upper()
+            if v in ("PASS", "FAIL", "CONDITIONAL", "UNCERTAIN"):
+                verdict = v
+        elif line_lower.startswith("confidence:"):
+            try:
+                confidence = float(line.split(":", 1)[1].strip())
+            except ValueError:
+                pass
+        elif line_lower.startswith("evidence:") or line_lower.startswith("- "):
+            evidence.append(line.strip("- ").strip())
+        elif line_lower.startswith("concern:") or "concern" in line_lower:
+            concerns.append(line.strip())
+    
+    # If no structured verdict found, infer from content
+    if verdict == "UNCERTAIN":
+        output_lower = output.lower()
+        if any(w in output_lower for w in ["pass", "approved", "looks good", "correct"]):
+            verdict = "PASS"
+            confidence = 0.6
+        elif any(w in output_lower for w in ["fail", "reject", "incorrect", "error", "vulnerability"]):
+            verdict = "FAIL"
+            confidence = 0.6
+        elif any(w in output_lower for w in ["conditional", "with changes", "needs"]):
+            verdict = "CONDITIONAL"
+            confidence = 0.5
+    
+    return JudgeVerdict(
+        judge_id=judge_id,
+        verdict=verdict,
+        confidence=confidence,
+        evidence=evidence,
+        concerns=concerns,
+        raw_output=output,
+    )
+
+
+def evaluate_consensus(verdicts: list[JudgeVerdict], min_agreement: int) -> ConsensusResult:
+    """Evaluate consensus among judge verdicts."""
+    if not verdicts:
+        return ConsensusResult(
+            reached=False,
+            verdict=None,
+            agreement_ratio=0.0,
+            verdicts=verdicts,
+            escalation_needed=True,
+        )
+    
+    # Count agreements by verdict type
+    verdict_counts: dict[str, int] = defaultdict(int)
+    for v in verdicts:
+        verdict_counts[v.verdict] += 1
+    
+    # Find majority verdict
+    majority_verdict = max(verdict_counts, key=verdict_counts.get)
+    majority_count = verdict_counts[majority_verdict]
+    agreement_ratio = majority_count / len(verdicts)
+    
+    # Check if we have enough agreement
+    reached = majority_count >= min_agreement and agreement_ratio >= 0.5
+    
+    # Detect disagreements
+    disagreements = []
+    for v in verdicts:
+        if v.verdict != majority_verdict:
+            disagreements.append({
+                "judge_id": v.judge_id,
+                "verdict": v.verdict,
+                "confidence": v.confidence,
+                "concerns": v.concerns,
+            })
+    
+    return ConsensusResult(
+        reached=reached,
+        verdict=majority_verdict if reached else None,
+        agreement_ratio=agreement_ratio,
+        verdicts=verdicts,
+        disagreements=disagreements,
+        escalation_needed=not reached or len(disagreements) > 0,
+    )
 
 
 @dataclass
@@ -102,15 +221,28 @@ class Agent:
         circuit_breaker: CircuitBreaker,
         telemetry: TelemetryAggregator,
     ):
-        self.node = node
+        # Create a fresh copy of the node for this execution to isolate mutable state
+        self.node = SwarmNode(
+            id=node.id,
+            agent=node.agent,
+            model=node.model,
+            system_prompt=node.system_prompt,
+            prompt_template=node.prompt_template,
+            depends_on=node.depends_on.copy(),
+            output_key=node.output_key,
+            node_preference=node.node_preference,
+            tools=node.tools.copy(),
+            temperature=node.temperature,
+            max_tokens=node.max_tokens,
+        )
         self.router = router
         self.shared_state = shared_state
         self.mcp_router = mcp_router
         self.circuit_breaker = circuit_breaker
         self.telemetry = telemetry
-        self.agent_id = f"{node.id}-{uuid.uuid4().hex[:8]}"
+        self.agent_id = f"{self.node.id}-{uuid.uuid4().hex[:8]}"
         self._cb_state = circuit_breaker.register_agent(
-            self.agent_id, node.model, "", ""
+            self.agent_id, self.node.model, "", ""
         )
 
     async def execute(
@@ -119,9 +251,9 @@ class Agent:
         context: dict[str, Any],
     ) -> tuple[Any, str | None]:
         """Execute agent, return (result, artifact_id)."""
-        self._cb_state.started_at = datetime.utcnow().timestamp()
+        self._cb_state.started_at = datetime.now(UTC).timestamp()
         self.node.status = NodeStatus.RUNNING
-        self.node.started_at = datetime.utcnow()
+        self.node.started_at = datetime.now(UTC)
 
         # Resolve prompt template
         prompt = self._render_template(self.node.prompt_template, input_data, context)
@@ -133,7 +265,7 @@ class Agent:
 
         # Execute with circuit breaker monitoring
         try:
-            # Route request
+            # Route request ONCE - pass decision to execute_chat_completion to avoid double routing
             decision = await self.router.route_request(
                 self.node.model,
                 prefer_node=self.node.node_preference,
@@ -147,10 +279,11 @@ class Agent:
             gpu_temp = gpu_metrics.temperature_c if gpu_metrics else None
             gpu_power = gpu_metrics.power_watts if gpu_metrics else None
 
-            # Execute chat completion
+            # Execute chat completion with pre-made routing decision (single routing)
             response = await self.router.execute_chat_completion(
                 self.node.model,
                 messages,
+                routing_decision=decision,
                 temperature=self.node.temperature,
                 max_tokens=self.node.max_tokens,
             )
@@ -194,7 +327,7 @@ class Agent:
             self.node.artifact_id = artifact.id
             self.node.result = result
             self.node.status = NodeStatus.COMPLETED
-            self.node.completed_at = datetime.utcnow()
+            self.node.completed_at = datetime.now(UTC)
 
             return result, artifact.id
 
@@ -208,11 +341,23 @@ class Agent:
         """Simple template rendering with {{key}} substitution."""
         result = template
         all_vars = {**input_data, **context}
-        for key, value in all_vars.items():
+        # Block prototype pollution vectors
+        BLOCKED_KEYS = {
+            "__proto__", "constructor", "prototype",
+            "__defineGetter__", "__defineSetter__",
+            "__lookupGetter__", "__lookupSetter__",
+        }
+        # Sort keys by length descending to avoid partial replacement
+        for key in sorted(all_vars.keys(), key=len, reverse=True):
+            if key in BLOCKED_KEYS:
+                continue
+            value = all_vars[key]
             if isinstance(value, (dict, list)):
                 import json
                 value = json.dumps(value, indent=2)
-            result = result.replace(f"{{{{{key}}}}}", str(value))
+            # Escape braces in values to prevent nested template injection
+            safe_value = str(value).replace("{", "{{").replace("}", "}}")
+            result = result.replace(f"{{{{{key}}}}}", safe_value)
         return result
 
     async def _execute_tools(self, prompt_result: str, context: dict) -> list[Any]:
@@ -390,7 +535,7 @@ class SwarmEngine:
             execution.input_data["input"] = prompt
 
         execution.status = NodeStatus.RUNNING
-        execution.started_at = datetime.utcnow()
+        execution.started_at = datetime.now(UTC)
 
         try:
             if swarm.type == SwarmType.DAG:
@@ -404,11 +549,38 @@ class SwarmEngine:
             execution.status = NodeStatus.FAILED
             execution.error = str(e)
         finally:
-            execution.completed_at = datetime.utcnow()
+            execution.completed_at = datetime.now(UTC)
+            # Save final checkpoint
+            await self._save_checkpoint(execution)
 
         return execution
 
-    async def _run_dag(self, execution: SwarmExecution):
+    async def _save_checkpoint(self, execution: SwarmExecution):
+        """Save execution checkpoint to shared state."""
+        if not self.shared_state:
+            return
+        try:
+            await self.shared_state.put(
+                key=f"checkpoint:{execution.execution_id}",
+                value={
+                    "execution_id": execution.execution_id,
+                    "swarm_name": execution.swarm.name,
+                    "status": execution.status.value,
+                    "node_results": execution.node_results,
+                    "completed_nodes": [
+                        n.id for n in execution.swarm.nodes 
+                        if n.status == NodeStatus.COMPLETED
+                    ],
+                    "input_data": execution.input_data,
+                    "error": execution.error,
+                },
+                artifact_type="checkpoint",
+                tags=["checkpoint", execution.swarm.name],
+            )
+        except Exception as e:
+            logger.warning(f"Failed to save checkpoint: {e}")
+
+    async def _run_dag(self, execution: SwarmExecution, checkpoint_interval: int = 3):
         """Execute DAG pipeline with dependency resolution."""
         swarm = execution.swarm
         completed: set[str] = set()
@@ -439,8 +611,12 @@ class SwarmEngine:
                     circuit_breaker=self.circuit_breaker,
                     telemetry=self.telemetry,
                 )
-                # Build context from completed nodes
-                context = {k: execution.node_results[k] for k in completed}
+                # Build context from completed nodes using output_key where available
+                context = {}
+                for dep_id in completed:
+                    dep_node = node_map[dep_id]
+                    key = dep_node.output_key or dep_id
+                    context[key] = execution.node_results.get(key)
                 tasks.append(agent.execute(execution.input_data, context))
 
             results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -451,17 +627,27 @@ class SwarmEngine:
                     node.status = NodeStatus.FAILED
                     node.error = str(result)
                     execution.node_results[node.id] = None
+                    # Also store under output_key if different
+                    if node.output_key and node.output_key != node.id:
+                        execution.node_results[node.output_key] = None
                     raise RuntimeError(f"Node {node.id} failed: {result}")
                 else:
                     node_result, artifact_id = result
                     execution.node_results[node.id] = node_result
+                    # Also store under output_key if different for template resolution
+                    if node.output_key and node.output_key != node.id:
+                        execution.node_results[node.output_key] = node_result
                     if artifact_id:
                         execution.artifacts[node.id] = artifact_id
                     completed.add(node.id)
 
+            # Save checkpoint after each wave of completed nodes
+            if len(completed) % checkpoint_interval == 0:
+                await self._save_checkpoint(execution)
+
         # Set final output
         if swarm.output:
-            # Format: "node_id.key" or just "node_id"
+            # Format: "node_id.key" or just "node_id" or "output_key"
             if "." in swarm.output:
                 node_id, key = swarm.output.split(".", 1)
                 execution.node_results["output"] = execution.node_results.get(node_id)
@@ -469,7 +655,7 @@ class SwarmEngine:
                 execution.node_results["output"] = execution.node_results.get(swarm.output)
 
     async def _run_judge(self, execution: SwarmExecution):
-        """Execute Judge consensus mode."""
+        """Execute Judge consensus mode with structured verdicts."""
         swarm = execution.swarm
         judge = swarm.judge
         if not judge:
@@ -491,41 +677,83 @@ class SwarmEngine:
 
         judge_results = await asyncio.gather(*judge_tasks, return_exceptions=True)
 
-        # Collect judge outputs
+        # Collect judge outputs and parse into structured verdicts
         judge_outputs = {}
+        verdicts = []
         for j, result in zip(judge.judges, judge_results):
             if isinstance(result, Exception):
                 logger.warning(f"Judge {j.id} failed: {result}")
                 judge_outputs[j.id] = f"ERROR: {result}"
+                verdicts.append(JudgeVerdict(
+                    judge_id=j.id,
+                    verdict="ERROR",
+                    confidence=0.0,
+                    concerns=[str(result)],
+                    raw_output=f"ERROR: {result}",
+                ))
             else:
                 output, _ = result
                 judge_outputs[j.id] = output or "NO OUTPUT"
                 execution.node_results[j.id] = output
+                # Parse into structured verdict
+                verdict = parse_judge_output(output, j.id)
+                verdicts.append(verdict)
 
-        # Phase 2: Check consensus
+        # Phase 2: Evaluate genuine consensus
         consensus_config = judge.consensus
         min_agreement = consensus_config.get("min_agreement", 2)
         divergence_action = consensus_config.get("divergence_action", "escalate")
 
-        # Simple consensus: check if at least min_agreement judges produced non-error output
-        valid_outputs = [o for o in judge_outputs.values() if not o.startswith("ERROR:")]
+        consensus = evaluate_consensus(verdicts, min_agreement)
+        execution.node_results["consensus"] = {
+            "reached": consensus.reached,
+            "verdict": consensus.verdict,
+            "agreement_ratio": consensus.agreement_ratio,
+            "disagreements": consensus.disagreements,
+            "escalation_needed": consensus.escalation_needed,
+        }
 
-        if len(valid_outputs) < min_agreement:
+        if not consensus.reached:
+            logger.warning(f"Consensus not reached: {consensus.agreement_ratio:.0%} agreement, "
+                          f"verdict={consensus.verdict}, escalation={consensus.escalation_needed}")
             if divergence_action == "escalate":
                 # Could escalate to human or larger model
-                logger.warning(f"Consensus not reached: {len(valid_outputs)}/{min_agreement}")
-            # Continue with synthesis anyway
+                execution.node_results["consensus"]["action"] = "escalated"
+            elif divergence_action == "abort":
+                execution.node_results["output"] = f"CONSENSUS FAILED: {len(verdicts)} judges, " \
+                    f"agreement={consensus.agreement_ratio:.0%}, disagreements={len(consensus.disagreements)}"
+                execution.status = NodeStatus.FAILED
+                return
 
-        # Phase 3: Run synthesizer
+        # Phase 3: Run synthesizer with consensus context
         synth = judge.synthesizer
         # Build synthesis prompt with all judge outputs
         synth_prompt = judge.prompt_template
         for j_id, output in judge_outputs.items():
             synth_prompt = synth_prompt.replace(f"{{{{{j_id}}}}}", output)
 
-        synth.node.prompt_template = synth_prompt
+        # Add consensus info to synthesis context
+        synth_context = {
+            "judge_outputs": judge_outputs,
+            "consensus": execution.node_results["consensus"],
+            "verdicts": [{"judge_id": v.judge_id, "verdict": v.verdict, "confidence": v.confidence, 
+                         "evidence": v.evidence, "concerns": v.concerns} for v in verdicts],
+        }
+
+        # Create a fresh synthesizer node with the rendered prompt (fixes synth.node bug)
+        synth_node = SwarmNode(
+            id=synth.id,
+            agent=synth.agent,
+            model=synth.model,
+            system_prompt=synth.system_prompt,
+            prompt_template=synth_prompt,
+            node_preference=synth.node_preference,
+            tools=synth.tools,
+            temperature=synth.temperature,
+            max_tokens=synth.max_tokens,
+        )
         synth_agent = Agent(
-            node=synth,
+            node=synth_node,
             router=self.router,
             shared_state=self.shared_state,
             mcp_router=self.mcp_router,
@@ -535,7 +763,7 @@ class SwarmEngine:
 
         synth_result, artifact_id = await synth_agent.execute(
             execution.input_data,
-            {"judge_outputs": judge_outputs},
+            synth_context,
         )
 
         execution.node_results["synthesis"] = synth_result
@@ -545,6 +773,46 @@ class SwarmEngine:
         # Set final output
         if swarm.output:
             execution.node_results["output"] = synth_result
+
+
+    async def resume_from_checkpoint(self, execution_id: str) -> SwarmExecution | None:
+        """Resume a swarm execution from a checkpoint."""
+        if not self.shared_state:
+            return None
+        try:
+            artifact = await self.shared_state.get_latest_by_key(f"checkpoint:{execution_id}")
+            if not artifact:
+                logger.warning(f"No checkpoint found for execution {execution_id}")
+                return None
+            
+            checkpoint = artifact.value
+            swarm = self.get_swarm(checkpoint["swarm_name"])
+            if not swarm:
+                logger.error(f"Swarm {checkpoint['swarm_name']} not found")
+                return None
+            
+            execution = SwarmExecution(
+                swarm=swarm,
+                input_data=checkpoint.get("input_data", {}),
+            )
+            execution.execution_id = execution_id
+            execution.node_results = checkpoint.get("node_results", {})
+            execution.status = NodeStatus(checkpoint.get("status", "running"))
+            execution.error = checkpoint.get("error")
+            
+            # Restore node statuses
+            completed_node_ids = checkpoint.get("completed_nodes", [])
+            for node in swarm.nodes:
+                if node.id in completed_node_ids:
+                    node.status = NodeStatus.COMPLETED
+                elif execution.node_results.get(node.id) is not None:
+                    node.status = NodeStatus.COMPLETED
+            
+            logger.info(f"Resumed execution {execution_id} from checkpoint")
+            return execution
+        except Exception as e:
+            logger.error(f"Failed to resume from checkpoint: {e}")
+            return None
 
 
 # Global engine instance

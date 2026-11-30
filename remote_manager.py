@@ -155,7 +155,7 @@ class RemoteNodeManager:
         self._http_client = httpx.AsyncClient(timeout=httpx.Timeout(10.0))
         
         # Register with mDNS discovery
-        discovery = get_discovery()
+        discovery = await get_discovery()
         if discovery:
             self._discovery_callback_id = discovery.add_callback(self._on_discovery_update)
             # Load existing discovered nodes
